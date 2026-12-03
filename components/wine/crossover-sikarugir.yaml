@@ -1,0 +1,22 @@
+schema: 2
+tag: crossover-sikarugir
+kind: wine
+name: CrossOver Wine (Sikarugir build)
+summary: Wine from CodeWeavers' published CrossOver sources, built by Sikarugir. Leaves out common libraries, which come from Wine Staging.
+publisher: Sikarugir-App
+homepage: https://github.com/Sikarugir-App/Engines
+license: LGPL-2.1-or-later
+recommended: true
+watch:
+  github_release:
+    repository: Sikarugir-App/Engines
+    asset: '^WS12WineCX([0-9][0-9._]*)\.tar\.xz$'
+provides:
+  family: crossover
+  arch: x86_64
+libraries_from: wine-staging
+versions:
+  - version: '24.0.7_7'
+    url: https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineCX24.0.7_7.tar.xz
+    sha256: 203f9e9fd6c2cc77e6525d798a434ced326145db34a356355e05659d3445fd1c
+    published: '2025-11-20'

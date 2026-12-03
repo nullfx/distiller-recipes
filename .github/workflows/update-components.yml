@@ -1,0 +1,46 @@
+name: Update components
+
+# Looks for new versions of every source in components/ (GitHub releases and tags, Homebrew casks
+# and formulae, as each source's `watch` says), records each one's download address and SHA-256,
+# and opens one pull request per source for a maintainer to review. Distiller only downloads the
+# versions listed here, so it never has to ask GitHub or Homebrew for updates itself.
+#
+# Needs Settings ▸ Actions ▸ General ▸ "Allow GitHub Actions to create and approve pull requests".
+# Pull requests opened with the workflow's token don't start other workflows, so this one validates
+# the files itself before opening them; close and reopen one to run Validate too.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-components
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository_owner == 'nullfx' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r scripts/requirements.txt
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Find new versions and open pull requests
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/update_components.py --open-pull-requests --base main

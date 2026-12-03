@@ -1,4 +1,4 @@
-schema: 1
+schema: 2
 tag: wine-staging
 kind: wine
 name: Wine Staging
@@ -6,10 +6,16 @@ summary: Recent Wine with extra game fixes, built for macOS by Gcenx. Recommende
 publisher: Gcenx
 homepage: https://github.com/Gcenx/macOS_Wine_builds
 license: LGPL-2.1-or-later
-get:
+recommended: true
+watch:
   github_release:
     repository: Gcenx/macOS_Wine_builds
-    asset: '^wine-staging-([0-9][0-9.]*)-osx64\.tar\.xz$'
+    asset: '^wine-staging-([0-9][0-9.]*)-(?:osx64|macos-x64)\.tar\.xz$'
 provides:
   family: winehq
   arch: x86_64
+versions:
+  - version: '11.21'
+    url: https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.21/wine-staging-11.21-macos-x64.tar.xz
+    sha256: d7bcd5abf4df27aae397a7898aef074fea4a2e0b51e0a55aa9659517bbf9d452
+    published: '2026-10-31'

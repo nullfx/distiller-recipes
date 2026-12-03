@@ -17,7 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import build_index  # noqa: E402
 import check_pr  # noqa: E402
+import components as components_rules  # noqa: E402
 import issue_to_report  # noqa: E402
+import update_components  # noqa: E402
 from common import ROOT, hardware_key, load_yaml, validator  # noqa: E402
 
 BASE = load_yaml(ROOT / "recipes/example-dx11-game/d3dmetal.yaml")
@@ -191,14 +193,19 @@ class ContributionScopeTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
-    """components/<kind>/<tag>.yaml: where the Wine builds and graphics layers recipes name come from."""
+    """components/<kind>/<tag>.yaml: where the Wine builds, graphics layers and winetricks recipes need come from."""
 
-    SIKARUGIR = {
-        "schema": 1, "tag": "sikarugir", "kind": "wine", "name": "Sikarugir Wine", "publisher": "Sikarugir",
-        "homepage": "https://github.com/Sikarugir-App/Engines", "license": "LGPL-2.1-or-later",
-        "get": {"github_release": {"repository": "Sikarugir-App/Engines", "asset": r"^WS12WineSikarugir([0-9][0-9._]*)\.tar\.xz$"}},
-        "provides": {"family": "sikarugir", "arch": "x86_64"},
+    NEW = {
+        "schema": 2, "tag": "my-wine", "kind": "wine", "name": "My Wine", "publisher": "Someone",
+        "homepage": "https://github.com/someone/engines", "license": "LGPL-2.1-or-later",
+        "watch": {"github_release": {"repository": "someone/engines", "asset": r"^MyWine([0-9][0-9._]*)\.tar\.xz$"}},
+        "provides": {"family": "mywine", "arch": "x86_64"},
         "libraries_from": "wine-staging",
+        "versions": [
+            {"version": "10.0_8", "url": "https://github.com/someone/engines/releases/download/v1.0/MyWine10.0_8.tar.xz", "sha256": "a" * 64},
+            {"version": "11.0_1", "url": "https://github.com/someone/engines/releases/download/v1.0/MyWine11.0_1.tar.xz", "sha256": "b" * 64,
+             "problem": "Doesn't start."},
+        ],
     }
 
     def setUp(self):
@@ -228,63 +235,171 @@ class SourceTests(unittest.TestCase):
     def test_repository_sources_are_valid(self):
         components, errors = self.collect()
         self.assertEqual(errors, [])
-        self.assertEqual(sorted(components), ["dxmt", "dxvk-macos", "wine-devel", "wine-staging"])
-        self.assertEqual(build_index.wine_families(components), {"winehq"})
+        self.assertEqual(sorted(components), ["crossover-sikarugir", "dxmt", "dxvk-macos", "sikarugir", "wine-devel",
+                                              "wine-stable", "wine-staging", "winetricks"])
+        self.assertEqual(build_index.wine_families(components), {"winehq", "crossover", "sikarugir"})
+        for family, source in {"winehq": "wine-staging", "crossover": "crossover-sikarugir", "sikarugir": "sikarugir"}.items():
+            self.assertEqual(build_index.family_source(components, family), source)
+        for tag, data in components.items():
+            self.assertTrue(data["versions"], f"{tag} lists no versions, so Distiller can't download it")
+            for entry in data["versions"]:
+                self.assertIsInstance(entry["version"], str, f"{tag}: quote versions so YAML keeps them as text")
 
     def test_a_new_source(self):
-        self.write("components/wine/sikarugir.yaml", self.SIKARUGIR)
+        self.write("components/wine/my-wine.yaml", self.NEW)
         components, errors = self.collect()
         self.assertEqual(errors, [])
-        self.assertIn("sikarugir", build_index.wine_families(components))
+        self.assertIn("mywine", build_index.wine_families(components))
+        self.assertEqual(build_index.family_source(components, "mywine"), "my-wine", "a family's only source is its source")
         index = build_index.components_index(components, "https://github.com/nullfx/distiller-recipes")
-        self.assertEqual([c["tag"] for c in index["components"]], ["dxmt", "dxvk-macos", "sikarugir", "wine-devel", "wine-staging"])
+        self.assertEqual(index["schema"], 2)
+        self.assertEqual([c["kind"] for c in index["components"]][-1], "winetricks", "Wine, then graphics, then winetricks")
 
     def test_rejects_broken_sources(self):
+        url = "https://github.com/someone/engines/releases/download/v1.0/MyWine{}.tar.xz"
         cases = {
             "file name isn't the tag": ("components/wine/other.yaml", {}),
-            "wrong folder": ("components/graphics/sikarugir.yaml", {}),
-            "http homepage": ("components/wine/sikarugir.yaml", {"homepage": "http://example.com"}),
-            "no version group": ("components/wine/sikarugir.yaml", {"get": {"github_release": {"repository": "a/b", "asset": "^engine\\.tar\\.xz$"}}}),
-            "not a repository": ("components/wine/sikarugir.yaml", {"get": {"github_release": {"repository": "https://github.com/a/b", "asset": "^e([0-9]+)$"}}}),
-            "libraries from nowhere": ("components/wine/sikarugir.yaml", {"libraries_from": "nothing"}),
-            "libraries from itself": ("components/wine/sikarugir.yaml", {"libraries_from": "sikarugir"}),
-            "wine with a backend": ("components/wine/sikarugir.yaml", {"provides": {"family": "sikarugir", "backend": "dxvk"}}),
-            "unknown field": ("components/wine/sikarugir.yaml", {"install_script": "curl | sh"}),
-            "no licence": ("components/wine/sikarugir.yaml", {"license": ""}),
+            "wrong folder": ("components/graphics/my-wine.yaml", {}),
+            "http homepage": ("components/wine/my-wine.yaml", {"homepage": "http://example.com"}),
+            "no version group": ("components/wine/my-wine.yaml", {"watch": {"github_release": {"repository": "a/b", "asset": "^engine\\.tar\\.xz$"}}}),
+            "not a repository": ("components/wine/my-wine.yaml", {"watch": {"github_release": {"repository": "https://github.com/a/b", "asset": "^e([0-9]+)$"}}}),
+            "two watches": ("components/wine/my-wine.yaml", {"watch": {"homebrew": {"cask": "x"}, "github_tag": {"repository": "a/b", "tag": "^([0-9]+)$"}}}),
+            "no family": ("components/wine/my-wine.yaml", {"provides": {"arch": "x86_64"}}),
+            "libraries from nowhere": ("components/wine/my-wine.yaml", {"libraries_from": "nothing"}),
+            "libraries from itself": ("components/wine/my-wine.yaml", {"libraries_from": "my-wine"}),
+            "wine with a backend": ("components/wine/my-wine.yaml", {"provides": {"family": "mywine", "backend": "dxvk"}}),
+            "unknown field": ("components/wine/my-wine.yaml", {"install_script": "curl | sh"}),
+            "no licence": ("components/wine/my-wine.yaml", {"license": ""}),
+            "a second recommended winehq": ("components/wine/my-wine.yaml", {"provides": {"family": "winehq"}, "recommended": True}),
+            "no checksum": ("components/wine/my-wine.yaml", {"versions": [{"version": "1.0", "url": url.format("1.0")}]}),
+            "bad checksum": ("components/wine/my-wine.yaml", {"versions": [{"version": "1.0", "url": url.format("1.0"), "sha256": "abc"}]}),
+            "a number for a version": ("components/wine/my-wine.yaml", {"versions": [{"version": 11.2, "url": url.format("11.2"), "sha256": "a" * 64}]}),
+            "from elsewhere": ("components/wine/my-wine.yaml", {"versions": [{"version": "1.0", "url": "https://example.com/MyWine1.0.tar.xz", "sha256": "a" * 64}]}),
+            "plain http": ("components/wine/my-wine.yaml", {"watch": {"homebrew": {"cask": "my-wine"}},
+                                                             "versions": [{"version": "1.0", "url": "http://example.com/w.tar.xz", "sha256": "a" * 64}]}),
+            "newest first": ("components/wine/my-wine.yaml", {"versions": list(reversed(NEW_VERSIONS))}),
+            "twice": ("components/wine/my-wine.yaml", {"versions": [NEW_VERSIONS[0], NEW_VERSIONS[0]]}),
+            "winetricks with a family": ("components/winetricks/my-wine.yaml", {"kind": "winetricks"}),
+            "a second winetricks": ("components/winetricks/my-wine.yaml", {"kind": "winetricks", "provides": {}, "libraries_from": None}),
         }
         for name, (path, change) in cases.items():
             with self.subTest(name):
-                (self.root / "components/wine/sikarugir.yaml").unlink(missing_ok=True)
-                (self.root / "components/graphics/sikarugir.yaml").unlink(missing_ok=True)
+                for folder in ("wine", "graphics", "winetricks"):
+                    (self.root / f"components/{folder}/my-wine.yaml").unlink(missing_ok=True)
                 (self.root / "components/wine/other.yaml").unlink(missing_ok=True)
-                self.write(path, {**self.SIKARUGIR, **change})
+                data = {key: value for key, value in {**self.NEW, **change}.items() if value is not None}
+                self.write(path, data)
                 _, errors = self.collect()
                 self.assertTrue(errors, name)
 
     def test_real_recipes_need_a_source_for_their_family(self):
         components, _ = self.collect()
         recipe = copy.deepcopy(BASE)
-        recipe["stack"]["runner"]["family"] = "sikarugir"
-        errors: list[str] = []
-        build_index.check_recipe_sources({("my-game", "steam"): (ROOT / "recipes/my-game/steam.yaml", recipe)}, components, errors)
+        recipe["stack"]["runner"]["family"] = "gptk"
+
+        def check(slug="my-game", **runner) -> list[str]:
+            recipe["stack"]["runner"] = {"family": recipe["stack"]["runner"]["family"], **runner}
+            errors: list[str] = []
+            build_index.check_recipe_sources({(slug, "x"): (ROOT / f"recipes/{slug}/x.yaml", recipe)}, components, errors)
+            return errors
+
+        errors = check()
         self.assertEqual(len(errors), 1)
-        self.assertIn("sikarugir", errors[0])
-        # Examples, "any" and families with a source are fine.
-        errors = []
-        build_index.check_recipe_sources({("example-dx11-game", "x"): (ROOT / "recipes/example-dx11-game/x.yaml", recipe)}, components, errors)
-        recipe["stack"]["runner"]["family"] = "winehq"
-        build_index.check_recipe_sources({("my-game", "steam"): (ROOT / "recipes/my-game/steam.yaml", recipe)}, components, errors)
-        self.assertEqual(errors, [])
+        self.assertIn("gptk", errors[0])
+        self.assertIn("local recipes", errors[0])
+        self.assertEqual(check(slug="example-dx11-game"), [], "examples are exempt")
+        for family in ("any", "winehq", "crossover", "sikarugir"):
+            recipe["stack"]["runner"]["family"] = family
+            self.assertEqual(check(), [], family)
+        recipe["stack"]["runner"]["family"] = "sikarugir"
+        self.assertEqual(check(version="10.0_8"), [], "a version the recommended source lists")
+        self.assertEqual(check(source="sikarugir", version="11.0_1"), [], "pinning a version with a problem is the recipe's choice")
+        self.assertTrue(check(version="9.9"), "a version nobody lists")
+        self.assertTrue(check(source="wine-staging"), "a source of another family")
+        self.assertTrue(check(source="nothing"))
+        recipe["stack"]["runner"]["family"] = "any"
+        self.assertTrue(check(source="wine-staging"), "any can't pin")
 
     def test_forks_may_add_sources_but_not_change_them(self):
-        errors, notices = check_pr.problems([("A", "components/wine/sikarugir.yaml")])
-        self.assertEqual(errors, [])
-        self.assertEqual(len(notices), 1)
+        for path in ("components/wine/my-wine.yaml", "components/winetricks/winetricks.yaml"):
+            errors, notices = check_pr.problems([("A", path)])
+            self.assertEqual(errors, [])
+            self.assertEqual(len(notices), 1)
         for change in [("M", "components/wine/wine-staging.yaml"), ("D", "components/wine/wine-staging.yaml"),
                        ("A", "components/tools/x.yaml"), ("A", "components/wine/Bad_Tag.yaml")]:
             with self.subTest(change=change):
                 errors, _ = check_pr.problems([change])
                 self.assertTrue(errors)
+
+
+NEW_VERSIONS = SourceTests.NEW["versions"]
+
+
+class UpdateComponentsTests(unittest.TestCase):
+    """update_components.py: finding new versions and adding them to a source's file."""
+
+    def source(self, watch: dict, versions=()) -> dict:
+        return {"tag": "x", "kind": "wine", "name": "X", "watch": watch, "versions": list(versions)}
+
+    def test_orders_versions_like_distiller(self):
+        ordered = ["9.22", "10.0", "10.0_1", "10.0_8", "11.0", "11.0_1", "11.2", "11.10", "11.21"]
+        self.assertEqual(sorted(reversed(ordered), key=components_rules.version_key), ordered)
+        self.assertLess(components_rules.version_key("1.10.3-20230507"), components_rules.version_key("1.10.3-20230507-repack"))
+        self.assertLess(components_rules.version_key("1.10.3-20230507-repack"), components_rules.version_key("1.10.3-20250511"))
+
+    def test_github_releases(self):
+        releases = [
+            {"published_at": "2026-10-31T00:00:00Z", "assets": [
+                {"name": "wine-staging-11.21-macos-x64.tar.xz", "browser_download_url": "https://github.com/G/b/releases/download/11.21/wine-staging-11.21-macos-x64.tar.xz",
+                 "digest": "sha256:" + "c" * 64, "created_at": "2026-10-31T01:00:00Z"},
+                {"name": "wine-devel-11.21-macos-x64.tar.xz", "browser_download_url": "https://github.com/G/b/releases/download/11.21/wine-devel-11.21-macos-x64.tar.xz"}]},
+            {"published_at": "2026-10-29T00:00:00Z", "assets": [
+                {"name": "wine-staging-11.20-osx64.tar.xz", "browser_download_url": "https://github.com/G/b/releases/download/11.20/wine-staging-11.20-osx64.tar.xz", "digest": None}]},
+            {"draft": True, "assets": [{"name": "wine-staging-11.22-osx64.tar.xz", "browser_download_url": "https://github.com/G/b/releases/download/x/y"}]},
+        ]
+        source = self.source({"github_release": {"repository": "G/b", "asset": r"^wine-staging-([0-9.]+)-(?:osx64|macos-x64)\.tar\.xz$"}})
+        offered = update_components.discover(source, fetch=lambda url: releases)
+        self.assertEqual([(e["version"], e["sha256"], e["published"]) for e in offered],
+                         [("11.21", "c" * 64, "2026-10-31"), ("11.20", None, "2026-10-29")])
+        added, problems = update_components.new_versions(source, offered)
+        self.assertEqual([e["version"] for e in added], ["11.21"], "a source with no versions gets the newest")
+        source["versions"] = [{"version": "11.20"}]
+        self.assertEqual([e["version"] for e in update_components.new_versions(source, offered)[0]], ["11.21"])
+        source["versions"] = [{"version": "11.21"}]
+        self.assertEqual(update_components.new_versions(source, offered)[0], [], "only newer versions are added")
+        offered.append({"version": "12.0", "url": "https://example.com/w.tar.xz", "sha256": None, "published": None})
+        added, problems = update_components.new_versions(source, offered)
+        self.assertEqual(added, [])
+        self.assertIn("isn't under https://github.com/G/b/releases/download/", problems[0])
+
+    def test_tags_and_homebrew(self):
+        tags = [{"name": "20260125"}, {"name": "20250102"}, {"name": "latest"}]
+        source = self.source({"github_tag": {"repository": "Winetricks/winetricks", "tag": "^([0-9]{8})$"}})
+        offered = update_components.discover(source, fetch=lambda url: tags)
+        self.assertEqual([e["url"] for e in offered], ["https://github.com/Winetricks/winetricks/archive/refs/tags/20260125.tar.gz",
+                                                        "https://github.com/Winetricks/winetricks/archive/refs/tags/20250102.tar.gz"])
+        self.assertTrue(all(e["sha256"] is None for e in offered), "tag archives are hashed by downloading")
+        cask = {"version": "11.0_1", "url": "https://github.com/G/b/releases/download/11.0_1/wine-stable-11.0_1-osx64.tar.xz", "sha256": "d" * 64}
+        source = self.source({"homebrew": {"cask": "wine-stable"}})
+        seen = []
+        offered = update_components.discover(source, fetch=lambda url: seen.append(url) or cask)
+        self.assertEqual(seen, ["https://formulae.brew.sh/api/cask/wine-stable.json"])
+        self.assertEqual(offered, [{"version": "11.0_1", "url": cask["url"], "sha256": "d" * 64, "published": None}])
+        formula = {"versions": {"stable": "20260125"}, "urls": {"stable": {"url": "https://github.com/W/w/archive/refs/tags/20260125.tar.gz", "checksum": "e" * 64}}}
+        offered = update_components.discover(self.source({"homebrew": {"formula": "winetricks"}}), fetch=lambda url: formula)
+        self.assertEqual(offered[0]["sha256"], "e" * 64)
+
+    def test_appends_versions_to_the_file(self):
+        text = "schema: 2\ntag: x\n# a comment that stays\nversions: []\n"
+        entries = [{"version": "11.20", "url": "https://github.com/G/b/releases/download/11.20/w.tar.xz", "sha256": "a" * 64, "published": "2026-10-29"}]
+        once = update_components.append_versions(text, entries)
+        self.assertIn("# a comment that stays", once)
+        twice = update_components.append_versions(once, [{**entries[0], "version": "11.21", "published": None}])
+        data = yaml.safe_load(twice)
+        self.assertEqual([v["version"] for v in data["versions"]], ["11.20", "11.21"])
+        self.assertIsInstance(data["versions"][0]["version"], str, "11.20 stays text, not the number 11.2")
+        self.assertEqual(data["versions"][0]["published"], "2026-10-29")
+        self.assertNotIn("published", data["versions"][1])
 
 
 class IndexTests(unittest.TestCase):

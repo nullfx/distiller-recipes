@@ -1,0 +1,31 @@
+schema: 2
+tag: sikarugir
+kind: wine
+name: Sikarugir Wine
+summary: Sikarugir's Wine, based on CodeWeavers' CrossOver sources, with its own game fixes. Leaves out common libraries, which come from Wine Staging.
+publisher: Sikarugir-App
+homepage: https://github.com/Sikarugir-App/Engines
+license: LGPL-2.1-or-later
+recommended: true
+watch:
+  github_release:
+    repository: Sikarugir-App/Engines
+    asset: '^WS12WineSikarugir([0-9][0-9._]*)\.tar\.xz$'
+provides:
+  family: sikarugir
+  arch: x86_64
+libraries_from: wine-staging
+versions:
+  - version: '10.0_8'
+    url: https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineSikarugir10.0_8.tar.xz
+    sha256: 2a6bcf2a3bf13cddf825599b6bc1e3659cbf71e1282c6d77141a92f6ac8d4c68
+    published: '2026-10-01'
+  - version: '11.0'
+    url: https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineSikarugir11.0.tar.xz
+    sha256: dcb3de3acab2eaf37591768dc7f6f6c20fa8e6b69c88ddd61e63798c02befcf9
+    published: '2026-09-25'
+  - version: '11.0_1'
+    url: https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineSikarugir11.0_1.tar.xz
+    sha256: 67e29fb3d74f363af39c69ba11f9b13a79812c5db07cf4748672658e4a200a0e
+    published: '2026-10-01'
+    problem: Wine's setup (wineboot) failed to start in testing on Apple silicon; use 10.0_8.

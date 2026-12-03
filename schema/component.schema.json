@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/nullfx/distiller-recipes/schema/component.schema.json",
   "title": "Distiller component source",
-  "description": "Where a Wine build or graphics layer that recipes name by tag comes from, how Distiller verifies and installs it, and what it provides. One file per tag: components/<kind>/<tag>.yaml. A source is a program that runs on players' Macs, so a maintainer reviews every change.",
+  "description": "Where a Wine build, graphics layer or winetricks comes from: who publishes it, how new versions are found (watch), and the versions Distiller may download, each with its address and SHA-256 (versions). One file per source: components/<kind>/<tag>.yaml. A source is a program that runs on players' Macs, so a maintainer reviews every change; new versions arrive as pull requests from the Update components workflow.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "tag", "kind", "name", "publisher", "homepage", "license", "get", "provides"],
+  "required": ["schema", "tag", "kind", "name", "publisher", "homepage", "license", "watch", "provides", "versions"],
   "properties": {
-    "schema": { "const": 1 },
-    "tag": { "$ref": "#/$defs/tag", "description": "What recipes name: stack.runner.family for Wine builds (unless provides.family says otherwise)." },
-    "kind": { "enum": ["wine", "graphics"] },
+    "schema": { "const": 2 },
+    "tag": { "$ref": "#/$defs/tag", "description": "The source's name, such as wine-staging. Recipes may name it (stack.runner.source) to pin it." },
+    "kind": { "enum": ["wine", "graphics", "winetricks"] },
     "name": { "type": "string", "minLength": 1, "maxLength": 80 },
     "summary": { "type": "string", "maxLength": 300 },
     "publisher": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Who builds and publishes it." },
@@ -19,24 +19,46 @@
       "pattern": "^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$",
       "description": "SPDX expression. Wine and builds of it are LGPL-2.1-or-later."
     },
-    "get": {
+    "recommended": {
+      "type": "boolean",
+      "description": "Wine sources: the one Distiller uses for this family when a recipe doesn't name a source. At most one per family."
+    },
+    "watch": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["github_release"],
+      "minProperties": 1,
+      "maxProperties": 1,
+      "description": "Where the Update components workflow looks for new versions. Exactly one.",
       "properties": {
         "github_release": {
           "type": "object",
           "additionalProperties": false,
           "required": ["repository", "asset"],
-          "description": "Downloaded from the publisher's GitHub releases, and only when GitHub publishes a SHA-256 checksum for the file, which the download must match.",
+          "description": "Files attached to the publisher's GitHub releases (several versions may share one release).",
           "properties": {
-            "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
-            "asset": {
-              "type": "string",
-              "minLength": 3,
-              "maxLength": 200,
-              "description": "Regular expression for the file to download; its first group (in parentheses) is the version. The newest matching file is installed and followed for updates."
-            }
+            "repository": { "$ref": "#/$defs/repository" },
+            "asset": { "$ref": "#/$defs/pattern", "description": "Regular expression for the file's name; its first group (in parentheses) is the version." }
+          }
+        },
+        "github_tag": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "tag"],
+          "description": "The source archive of a tag in the publisher's GitHub repository (https://github.com/<repository>/archive/refs/tags/<tag>.tar.gz).",
+          "properties": {
+            "repository": { "$ref": "#/$defs/repository" },
+            "tag": { "$ref": "#/$defs/pattern", "description": "Regular expression for the tag; its first group is the version." }
+          }
+        },
+        "homebrew": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "description": "A Homebrew cask or formula: its version, download address and SHA-256, from Homebrew's public API (formulae.brew.sh). Players don't need Homebrew.",
+          "properties": {
+            "cask": { "type": "string", "pattern": "^[a-z0-9][a-z0-9@._+-]{0,79}$" },
+            "formula": { "type": "string", "pattern": "^[a-z0-9][a-z0-9@._+-]{0,79}$" }
           }
         }
       }
@@ -45,7 +67,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "family": { "$ref": "#/$defs/tag", "description": "Wine builds: the family recipes name, and what bottles made with it can move to." },
+        "family": { "$ref": "#/$defs/tag", "description": "Wine builds: the family recipes name (stack.runner.family), such as winehq, crossover or sikarugir, and what bottles made with it can move to." },
         "arch": { "enum": ["x86_64", "arm64", "universal"] },
         "backend": { "enum": ["d3dmetal", "dxmt", "dxvk", "wined3d"], "description": "Graphics layers: what they provide." }
       }
@@ -57,19 +79,57 @@
     "contains_d3dmetal": {
       "type": "boolean",
       "description": "The download includes Apple's D3DMetal. Its publisher answers for it under Apple's terms; Distiller labels it and tells players before downloading."
+    },
+    "versions": {
+      "type": "array",
+      "description": "The versions Distiller may download, oldest first. Versions are only added (a game can stay on an older one); one that doesn't work says why in problem.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version", "url", "sha256"],
+        "properties": {
+          "version": { "$ref": "#/$defs/version" },
+          "url": { "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 500 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "published": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "problem": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Why this version shouldn't be used. Distiller never chooses it on its own; a recipe may still pin it."
+          }
+        }
+      }
     }
   },
   "allOf": [
     {
       "if": { "properties": { "kind": { "const": "graphics" } } },
-      "then": { "properties": { "provides": { "required": ["backend"] } } }
+      "then": { "properties": { "provides": { "required": ["backend"], "not": { "required": ["family"] } } } }
     },
     {
       "if": { "properties": { "kind": { "const": "wine" } } },
-      "then": { "properties": { "provides": { "not": { "required": ["backend"] } } } }
+      "then": { "properties": { "provides": { "required": ["family"], "not": { "required": ["backend"] } } } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "winetricks" } } },
+      "then": {
+        "properties": {
+          "provides": { "maxProperties": 0 },
+          "libraries_from": false,
+          "contains_d3dmetal": false
+        }
+      }
+    },
+    {
+      "if": { "not": { "properties": { "kind": { "const": "wine" } } } },
+      "then": { "properties": { "recommended": false } }
     }
   ],
   "$defs": {
-    "tag": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$" }
+    "tag": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$" },
+    "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+    "pattern": { "type": "string", "minLength": 3, "maxLength": 200 },
+    "version": { "type": "string", "pattern": "^[0-9][0-9A-Za-z._-]{0,39}$" }
   }
 }

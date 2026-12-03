@@ -29,6 +29,7 @@ import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
+import components as components_rules
 from common import ROOT, SLUG, TIER_SCORE, hardware_key, load_yaml, schema_errors, validator
 
 SCORE_TIER = {score: tier for tier, score in TIER_SCORE.items()}
@@ -226,23 +227,24 @@ def collect(errors: list[str]):
     return games, recipes, reports
 
 
-COMPONENT_KINDS = ("wine", "graphics")
+COMPONENT_KINDS = components_rules.KINDS
 
 
 def collect_components(errors: list[str]) -> dict[str, dict]:
     """Every source under components/<kind>/<tag>.yaml, by tag, checked against the schema and
-    against each other (file name is the tag, folder is the kind, tags are unique, a family is
-    provided once, libraries_from names another Wine source, the file pattern has a version group)."""
+    against each other: the file name is the tag and the folder the kind, tags are unique, the
+    watch pattern has a version group, versions are unique, oldest first, and downloaded from the
+    watched repository, a family has at most one recommended source, libraries_from names another
+    Wine source, and there is at most one winetricks source."""
     component_validator = validator("component.schema.json")
     components: dict[str, dict] = {}
-    families: dict[str, str] = {}
     for path in sorted(ROOT.glob("components/**/*")):
         if path.is_dir():
             continue
         label = str(path.relative_to(ROOT))
         parts = path.relative_to(ROOT).parts
         if len(parts) != 3 or parts[1] not in COMPONENT_KINDS or path.suffix != ".yaml":
-            errors.append(f"{label}: sources go in components/wine/<tag>.yaml or components/graphics/<tag>.yaml")
+            errors.append(f"{label}: sources go in components/<{'|'.join(COMPONENT_KINDS)}>/<tag>.yaml")
             continue
         data = load_yaml(path)
         found = schema_errors(component_validator, data, label)
@@ -255,44 +257,96 @@ def collect_components(errors: list[str]) -> dict[str, dict]:
             errors.append(f"{label}: kind is {data['kind']!r} but the file is in components/{parts[1]}/")
         if data["tag"] in components:
             errors.append(f"{label}: another source is already tagged {data['tag']!r}")
-        try:
-            if re.compile(data["get"]["github_release"]["asset"]).groups < 1:
-                errors.append(f"{label}: get.github_release.asset needs a group, in parentheses, around the version")
-        except re.error as error:
-            errors.append(f"{label}: get.github_release.asset isn't a valid regular expression ({error})")
-        if data["kind"] == "wine":
-            family = data["provides"].get("family", data["tag"])
-            # Several builds may share a family (wine-staging and wine-devel are both winehq).
-            families.setdefault(family, data["tag"])
+        pattern = components_rules.version_pattern(data)
+        if pattern is not None:
+            where = f"watch.{components_rules.watch_kind(data)}"
+            try:
+                if re.compile(pattern).groups < 1:
+                    errors.append(f"{label}: {where} needs a group, in parentheses, around the version")
+            except re.error as error:
+                errors.append(f"{label}: {where} isn't a valid regular expression ({error})")
+        check_versions(data, label, errors)
         components[data["tag"]] = data
+    recommended: dict[str, str] = {}
     for tag, data in components.items():
+        label = f"components/{data['kind']}/{tag}.yaml"
         source = data.get("libraries_from")
         if source is not None and (source == tag or components.get(source, {}).get("kind") != "wine"):
-            errors.append(f"components/{data['kind']}/{tag}.yaml: libraries_from must name another Wine source, not {source!r}")
+            errors.append(f"{label}: libraries_from must name another Wine source, not {source!r}")
+        if data.get("recommended"):
+            family = data["provides"]["family"]
+            if family in recommended:
+                errors.append(f"{label}: {recommended[family]} is already the recommended {family} source; a family has one")
+            recommended[family] = tag
+    winetricks = [tag for tag, data in components.items() if data["kind"] == "winetricks"]
+    if len(winetricks) > 1:
+        errors.append(f"components/winetricks/: one winetricks source, not {', '.join(winetricks)}")
     return components
 
 
+def check_versions(data: dict, label: str, errors: list[str]) -> None:
+    listed = [entry["version"] for entry in data["versions"]]
+    for version in sorted({v for v in listed if listed.count(v) > 1}):
+        errors.append(f"{label}: version {version} is listed more than once")
+    if listed != sorted(listed, key=components_rules.version_key):
+        errors.append(f"{label}: list versions oldest first ({', '.join(listed)})")
+    prefix = components_rules.allowed_url_prefix(data)
+    for entry in data["versions"]:
+        if prefix and not entry["url"].startswith(prefix):
+            errors.append(f"{label}: version {entry['version']} must be downloaded from {prefix}…, not {entry['url']}")
+
+
 def wine_families(components: dict[str, dict]) -> set[str]:
-    return {data["provides"].get("family", tag) for tag, data in components.items() if data["kind"] == "wine"}
+    return {data["provides"]["family"] for data in components.values() if data["kind"] == "wine"}
+
+
+def family_source(components: dict[str, dict], family: str) -> str | None:
+    """The source Distiller uses for a family when a recipe doesn't pin one: the recommended
+    source, else the only one."""
+    sources = sorted(tag for tag, data in components.items() if data["kind"] == "wine" and data["provides"]["family"] == family)
+    for tag in sources:
+        if components[tag].get("recommended"):
+            return tag
+    return sources[0] if len(sources) == 1 else None
 
 
 def check_recipe_sources(recipes, components: dict[str, dict], errors: list[str]) -> None:
-    """A recipe's Wine family must be one a source provides (or "any"), so Distiller knows where to
-    get it. The example recipes are exempt."""
+    """A shared recipe's Wine family must be one a source provides (or "any"), so Distiller knows
+    where to get it; a pinned source must be of that family, and a pinned version listed by it.
+    The example recipes are exempt."""
     families = wine_families(components)
     for (slug, _), (path, data) in recipes.items():
-        family = data["stack"]["runner"]["family"]
-        if is_example(slug) or family == "any" or family in families:
+        runner = data["stack"]["runner"]
+        family = runner["family"]
+        label = path.relative_to(ROOT)
+        if is_example(slug):
             continue
-        errors.append(f"{path.relative_to(ROOT)}: no source provides the Wine family {family!r}. "
-                      f"Add components/wine/<tag>.yaml for it in the same pull request (families with sources: {', '.join(sorted(families))}).")
+        if family == "any":
+            if "source" in runner or "version" in runner:
+                errors.append(f"{label}: a recipe for any Wine can't pin a source or version; name the family")
+            continue
+        if family not in families:
+            errors.append(f"{label}: no source provides the Wine family {family!r}. "
+                          f"Add components/wine/<tag>.yaml for it in the same pull request (families with sources: {', '.join(sorted(families))}). "
+                          "A build only some players have (such as one made from Apple's Game Porting Toolkit) belongs in local recipes, not shared ones.")
+            continue
+        source = runner.get("source") or family_source(components, family)
+        if "source" in runner and components.get(source, {}).get("provides", {}).get("family") != family:
+            errors.append(f"{label}: source {runner['source']!r} isn't a {family} source")
+            continue
+        version = runner.get("version")
+        if version is not None:
+            if source is None:
+                errors.append(f"{label}: pinning version {version} needs a source too, since {family} has no recommended source")
+            elif version not in {entry["version"] for entry in components[source]["versions"]}:
+                errors.append(f"{label}: {source} doesn't list version {version}")
 
 
 def components_index(components: dict[str, dict], repository: str) -> dict:
     return {
-        "schema": 1,
+        "schema": 2,
         "repository": repository,
-        "components": [components[tag] for tag in sorted(components, key=lambda tag: (components[tag]["kind"], tag))],
+        "components": [components[tag] for tag in sorted(components, key=lambda tag: (COMPONENT_KINDS.index(components[tag]["kind"]), tag))],
     }
 
 

@@ -13,7 +13,7 @@ A **recipe** says how to install and run one game: which Wine build and graphics
 | `reports/<game-slug>/<recipe-id>/<report-id>.yaml` | One compatibility report per file. |
 | `media/<game-slug>/icon.png` | The game's icon: a square PNG, 32–256 pixels, at most 256 KB. |
 | `media/<game-slug>/<recipe-id>/<1-3>.jpg` | Up to three screenshots from the recipe's community check, numbered from 1 (the cover): JPEGs 320–1600 pixels wide, at most 600 KB each. |
-| `components/<wine\|graphics>/<tag>.yaml` | Sources: where each Wine build and graphics layer recipes name by tag comes from (`stack.runner.family` is a Wine source's family). Published as `dist/components.json`. |
+| `components/<wine\|graphics\|winetricks>/<tag>.yaml` | Sources: where each Wine build, graphics layer and winetricks comes from, and the versions Distiller may download (address and SHA-256). Wine sources provide the families recipes name (`stack.runner.family`: `winehq`, `crossover`, `sikarugir`). Kept current by the Update components workflow's pull requests. Published as `dist/components.json`. |
 | `schema/` | JSON Schemas for games, recipes, reports and sources. |
 | `scripts/build_index.py` | Validates everything and writes `dist/index.json` (the catalogue), `dist/games/<slug>.json` (each game in full), `dist/examples.json` (the example games) and `dist/media/` (the listed games' pictures). |
 | `scripts/issue_to_report.py` | Turns a report issue into a report file. |

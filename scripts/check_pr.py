@@ -22,8 +22,8 @@ REPORT = re.compile(r"^reports/[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}/[
 # A game's icon and a recipe's screenshots (up to three) from its community check.
 ICON = re.compile(r"^media/[a-z0-9][a-z0-9-]{1,63}/icon\.png$")
 SCREENSHOT = re.compile(r"^media/[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}/[1-3]\.jpg$")
-# A source for a Wine build or graphics layer that recipes name by tag.
-COMPONENT = re.compile(r"^components/(wine|graphics)/[a-z0-9][a-z0-9-]{1,39}\.yaml$")
+# A source for a Wine build, graphics layer or winetricks.
+COMPONENT = re.compile(r"^components/(wine|graphics|winetricks)/[a-z0-9][a-z0-9-]{1,39}\.yaml$")
 
 
 def problems(changes: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
@@ -35,12 +35,12 @@ def problems(changes: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
         if not any(pattern.match(path) for pattern in (GAME, RECIPE, REPORT, ICON, SCREENSHOT, COMPONENT)):
             errors.append(f"{path}: contributions from forks may only change games/, recipes/ and reports/ YAML files, "
                           "add a game's media/<game>/icon.png or a recipe's media/<game>/<recipe>/<1-3>.jpg screenshots, "
-                          "and add a source as components/<wine|graphics>/<tag>.yaml.")
+                          "and add a source as components/<wine|graphics|winetricks>/<tag>.yaml.")
         elif COMPONENT.match(path) and kind != "A":
-            errors.append(f"{path}: contributions from forks can only add sources; changing or removing one needs a maintainer.")
+            errors.append(f"{path}: contributions from forks can only add sources; changing or removing one (new versions come from the Update components workflow) needs a maintainer.")
         elif COMPONENT.match(path):
             notices.append(f"{path}: a new source, a program that runs on players' Macs. Check the publisher and repository, "
-                           "the licence, that it's complete (or names libraries_from), and contains_d3dmetal.")
+                           "the licence, that it's complete (or names libraries_from), contains_d3dmetal, and that each listed version's file is the build it claims to be.")
         elif kind == "D" and SCREENSHOT.match(path):
             notices.append(f"{path}: removes a screenshot (a revision that shares fewer).")
         elif kind == "D":

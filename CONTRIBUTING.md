@@ -16,15 +16,19 @@ The easiest way: in Distiller choose **Create Recipe…**, test the game, then *
 4. Run `python3 scripts/build_index.py --check`.
 5. Open a pull request.
 
-## Sources (Wine builds and graphics layers)
+## Sources (Wine builds, graphics layers and winetricks)
 
-Recipes name the Wine build they were checked with by its family (`stack.runner.family`, such as `winehq`), and every family a recipe names needs a source: `components/wine/<tag>.yaml` (graphics layers: `components/graphics/<tag>.yaml`; `schema/component.schema.json` describes the format). A source says who publishes the build, its homepage and licence (SPDX), which GitHub repository's releases it comes from and which files (a pattern whose first group is the version), and, for builds that leave out common libraries, which other Wine source's build supplies them (`libraries_from`). Distiller downloads a source's files only when GitHub publishes a checksum for them, and installs it only once every library it loads is present.
+Recipes name the Wine build they were checked with by its family (`stack.runner.family`). The standard families are `winehq` (WineHQ's releases, built for macOS by Gcenx), `crossover` (CodeWeavers' published CrossOver sources) and `sikarugir` (Sikarugir's Wine), plus `any`. Each family has one or more sources, one file each in `components/wine/<tag>.yaml` (graphics layers in `components/graphics/`, winetricks in `components/winetricks/`; `schema/component.schema.json` describes the format), and one source per family is `recommended`: the one Distiller uses unless a recipe names another. A recipe may pin a source (`stack.runner.source`, such as `wine-staging`) and an exact version (`stack.runner.version`) when a game only works with it.
 
-When you install a recipe naming a build Distiller doesn't know, Distiller asks you to describe its source, downloads and checks it, and can submit it as a pull request. A recipe with a new family must come with its source (Validate checks this).
+A source says who publishes it, its homepage and licence (SPDX), where new versions appear (`watch`: the publisher's GitHub releases with a file pattern whose first group is the version, a tag pattern for source archives, or a Homebrew cask or formula), and, for builds that leave out common libraries, which other Wine source supplies them (`libraries_from`). It also lists the `versions` Distiller may download, oldest first, each with its address and SHA-256. Distiller downloads only those, so it never asks GitHub or Homebrew itself, and a version a game stays on can always be downloaded again. A version that doesn't work keeps its entry and says why (`problem`); Distiller won't choose it on its own.
+
+New versions arrive as pull requests from the **Update components** workflow, which runs daily: it looks where each source's `watch` says, takes GitHub's or Homebrew's published checksum (or downloads the file and computes one), and opens one pull request per source. A maintainer checks and merges it.
+
+A recipe whose family has no source can't be shared (Validate checks this): add the source in the same pull request. A Wine build only some players have, such as one made from Apple's Game Porting Toolkit, belongs in local recipes. When you install a recipe naming a build Distiller doesn't know, Distiller asks you to describe its source, downloads and checks it, and can submit it as a pull request.
 
 A source is a program that runs on players' Macs, so the rules are stricter than for recipes, and a maintainer reviews every one:
 
-- **From its publisher only**: their own GitHub releases, never a mirror or a re-upload.
+- **From its publisher only**: their own GitHub releases or tags (or the Homebrew package that downloads from them), never a mirror or a re-upload.
 - **Complete**: everything it needs is in its download or comes from another source (`libraries_from`).
 - **Licence declared**: Wine and builds of it are LGPL-2.1-or-later.
 - **D3DMetal**: Distiller and this repository never include Apple's software. If a build includes D3DMetal, its publisher answers for that under Apple's terms, and the source must say so (`contains_d3dmetal: true`) so players are told before downloading it.
