@@ -2,7 +2,7 @@
 
 Community recipes and compatibility reports for [Distiller](https://github.com/nullfx/distiller), a Wine launcher for Windows games on Apple silicon Macs.
 
-A **recipe** says how to install and run one game: which Wine build and graphics layer, which winetricks, registry settings and launch options, and how to adjust them for different Macs. A **report** says how a recipe ran on one Mac. The Distiller app downloads `index.json`, which this repository builds from both, and ranks recipes by how they ran on Macs like yours.
+A **recipe** says how to install and run one game: which Wine build and graphics layer, which winetricks, registry settings and launch options, and how to adjust them for different Macs. A **report** says how a recipe ran on one Mac: the player's 1–5 star rating, whether it crashed, and the frame rates Distiller measured. Each report scores 0–100 and a recipe's score is the average of its reports' (`scripts/scoring.py`, explained in CONTRIBUTING.md). The Distiller app downloads `index.json`, which this repository builds from both, and ranks recipes by how they ran on Macs like yours.
 
 ## Layout
 
@@ -10,7 +10,7 @@ A **recipe** says how to install and run one game: which Wine build and graphics
 | --- | --- |
 | `games/<game-slug>.yaml` | One file per game: title, publisher, release year, genres, description, links and its official installer. Every recipe needs one. |
 | `recipes/<game-slug>/<recipe-id>.yaml` | One recipe per file. |
-| `reports/<game-slug>/<recipe-id>/<report-id>.yaml` | One compatibility report per file. |
+| `reports/<game-slug>/<recipe-id>/<report-id>.yaml` | One report per file (`schema/report.schema.json`, schema 2). |
 | `media/<game-slug>/icon.png` | The game's icon: a square PNG, 32–256 pixels, at most 256 KB. |
 | `media/<game-slug>/<recipe-id>/<1-3>.jpg` | Up to three screenshots from the recipe's community check, numbered from 1 (the cover): JPEGs 320–1600 pixels wide, at most 600 KB each. |
 | `components/<wine\|graphics\|winetricks>/<tag>.yaml` | Sources: where each Wine build, graphics layer and winetricks comes from, and the versions Distiller may download (address and SHA-256). Wine sources provide the families recipes name (`stack.runner.family`: `winehq`, `crossover`, `sikarugir`). Kept current by the Update components workflow's pull requests. Published as `dist/components.json`. |

@@ -1,9 +1,9 @@
 # EXAMPLE REPORT (illustrative, not a real result).
-schema: 1
+schema: 2
 game: example-dx11-game
 recipe: dxmt-low-memory
-tier: gold
-fps_avg: 30
+stars: 3
+crashed: false
 hardware:
   chip: Apple M1
   chip_family: M1
@@ -12,4 +12,11 @@ hardware:
   memory_gb: 8
   macos: "26.4"
   rosetta: true
-date: "2026-10-14"
+settings: { detail: low, frame_limit: none, window: 1440x900 }
+measured:
+  seconds: 600
+  fps_avg: 30.0
+  fps_1pct_low: 21.0
+  histogram: [0, 0, 0, 2, 18, 45, 30, 5]
+date: "2026-11-02"
+notes: Example only.

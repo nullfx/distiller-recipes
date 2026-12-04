@@ -10,7 +10,6 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parent.parent
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
-TIER_SCORE = {"borked": 0, "bronze": 1, "silver": 2, "gold": 3, "platinum": 4}
 
 
 class _Loader(yaml.SafeLoader):

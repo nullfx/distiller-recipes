@@ -1,10 +1,9 @@
 # EXAMPLE REPORT (illustrative, not a real result).
-schema: 1
+schema: 2
 game: example-dx11-game
 recipe: d3dmetal
-tier: gold
-fps_avg: 58
-resolution: 2560x1600
+stars: 5
+crashed: false
 hardware:
   chip: Apple M3 Pro
   chip_family: M3
@@ -13,6 +12,17 @@ hardware:
   memory_gb: 18
   macos: "27.1"
   rosetta: true
-components: { wine: crossover@24.0.7, graphics: d3dmetal@4.0 }
+components: { wine: crossover-sikarugir@24.0.7_7, graphics: d3dmetal@4.0 }
+settings: { detail: high, frame_limit: vsync, window: 2560x1600, upscaling: none, refresh_hz: 120 }
+measured:
+  seconds: 1260
+  fps_avg: 58.4
+  fps_1pct_low: 41.2
+  fps_01pct_low: 30.5
+  frame_ms_p50: 16.6
+  frame_ms_p95: 21.9
+  gpu_ms_p50: 9.8
+  histogram: [0, 2, 61, 30, 5, 1, 1, 0]
+  timeline_fps: [57, 59, 60, 58, 59, 58, 57, 60, 59, 58, 58, 59, 60, 58, 59, 57, 58, 59, 60, 58, 59]
 date: "2026-11-01"
 notes: Example only.

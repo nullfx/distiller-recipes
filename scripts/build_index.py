@@ -30,10 +30,10 @@ from collections import defaultdict
 from pathlib import Path
 
 import components as components_rules
-from common import ROOT, SLUG, TIER_SCORE, hardware_key, load_yaml, schema_errors, validator
+import scoring
+from common import ROOT, SLUG, hardware_key, load_yaml, schema_errors, validator
 
-SCORE_TIER = {score: tier for tier, score in TIER_SCORE.items()}
-INDEX_SCHEMA = 2
+INDEX_SCHEMA = 3
 # Catalogue fields copied from games/<slug>.yaml into index.json.
 GAME_FIELDS = ["publisher", "developer", "release_year", "genres", "description", "website", "stores", "installer"]
 
@@ -123,17 +123,7 @@ def collect_media(games: dict[str, dict], recipes, errors: list[str]) -> dict[st
     return media
 
 
-def summarize(reports: list[dict]) -> dict:
-    if not reports:
-        return {"reports": 0, "score": None, "tier": None, "median_fps": None}
-    score = statistics.mean(TIER_SCORE[r["tier"]] for r in reports)
-    fps = [r["fps_avg"] for r in reports if "fps_avg" in r]
-    return {
-        "reports": len(reports),
-        "score": round(score, 2),
-        "tier": SCORE_TIER[int(score + 0.5)],
-        "median_fps": statistics.median(fps) if fps else None,
-    }
+summarize = scoring.summarize
 
 
 def collect_games(errors: list[str]) -> dict[str, dict]:
@@ -444,7 +434,8 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
         details[slug]["recipes"].append({
             **entry,
             "recipe": data,
-            "reports": [{**report, "hardware_key": hardware_key(report["hardware"])} for report in newest_first],
+            "reports": [{**report, "hardware_key": hardware_key(report["hardware"]), "score": scoring.report_score(report)}
+                        for report in newest_first],
         })
 
     for slug, game in games.items():

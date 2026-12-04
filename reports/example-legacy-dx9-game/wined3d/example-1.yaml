@@ -1,8 +1,9 @@
-# EXAMPLE REPORT (illustrative, not a real result).
-schema: 1
+# EXAMPLE REPORT (illustrative, not a real result). A Direct3D 9 game drawing with OpenGL: not measured.
+schema: 2
 game: example-legacy-dx9-game
 recipe: wined3d
-tier: bronze
+stars: 2
+crashed: false
 hardware:
   chip: Apple M2 Max
   chip_family: M2
@@ -11,5 +12,5 @@ hardware:
   memory_gb: 32
   macos: "27.1"
   rosetta: true
-date: "2026-10-30"
+date: "2026-11-04"
 notes: Example only.

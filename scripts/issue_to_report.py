@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Turn a report issue (from .github/ISSUE_TEMPLATE/report.yml) into a report file.
+"""Turn a report issue into a report file.
 
-Reads the GitHub event JSON, validates the fields, and writes
+Two kinds of issue: one Distiller files through the player's GitHub sign-in, whose body holds
+the whole report as a fenced YAML block (with the measured numbers), and one from the web form
+(.github/ISSUE_TEMPLATE/report.yml), which players fill in without signing in to Distiller
+(not measured). Reads the GitHub event JSON, validates the fields, and writes
 reports/<game>/<recipe>/issue-<number>.yaml. Prints the path and, inside GitHub Actions,
 sets the step output `path`. The issue body is untrusted: it is parsed as data and
 validated against the schema before any of it is used in a file path.
@@ -23,8 +26,8 @@ from common import ROOT, SLUG, schema_errors, validator
 LABELS = {
     "Game slug": "game_slug",
     "Recipe ID": "recipe_id",
-    "Playability": "tier",
-    "Average FPS": "fps_avg",
+    "Rating": "stars",
+    "Crashed": "crashed",
     "Chip": "chip",
     "Chip family": "chip_family",
     "Chip tier": "chip_tier",
@@ -57,6 +60,25 @@ def to_int(value: str | None):
         return value  # leave it for the schema to reject with a clear message
 
 
+YAML_BLOCK = re.compile(r"```ya?ml\s*\n(.*?)\n```", re.DOTALL)
+REPORT_FIELDS = {"schema", "game", "recipe", "stars", "crashed", "hardware", "components", "settings", "measured", "notes"}
+
+
+def report_from_block(body: str) -> dict | None:
+    """The report in a fenced YAML block (Distiller's issues), or None. Only the report's own
+    fields are kept (date and issue come from the issue itself)."""
+    match = YAML_BLOCK.search(body or "")
+    if not match:
+        return None
+    try:
+        data = yaml.safe_load(match.group(1))
+    except yaml.YAMLError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {key: value for key, value in data.items() if key in REPORT_FIELDS}
+
+
 def build_report(fields: dict[str, str], number: int, created_at: str) -> dict:
     hardware = {
         "chip": fields.get("chip"),
@@ -68,26 +90,30 @@ def build_report(fields: dict[str, str], number: int, created_at: str) -> dict:
     }
     if "gpu_cores" in fields:
         hardware["gpu_cores"] = to_int(fields["gpu_cores"])
+    stars = fields.get("stars", "")
     report = {
-        "schema": 1,
+        "schema": 2,
         "game": fields.get("game_slug"),
         "recipe": fields.get("recipe_id"),
-        "tier": fields.get("tier"),
+        "stars": to_int(stars[:1]) if stars[:1].isdigit() else stars,
+        "crashed": fields.get("crashed") == "Yes",
         "hardware": hardware,
         "date": created_at[:10],
         "issue": number,
     }
-    if "fps_avg" in fields:
-        try:
-            report["fps_avg"] = float(fields["fps_avg"])
-        except ValueError:
-            report["fps_avg"] = fields["fps_avg"]
     components = {k: fields[f"{k}_version"] for k in ("wine", "graphics") if f"{k}_version" in fields}
     if components:
         report["components"] = components
     if "notes" in fields:
         report["notes"] = fields["notes"][:2000]
     return report
+
+
+def report_from_issue(body: str, number: int, created_at: str) -> dict:
+    block = report_from_block(body)
+    if block is not None:
+        return {**block, "date": created_at[:10], "issue": number}
+    return build_report(parse_form(body), number, created_at)
 
 
 def main() -> int:
@@ -98,7 +124,7 @@ def main() -> int:
     with open(args.event, encoding="utf-8") as handle:
         issue = json.load(handle)["issue"]
     created = issue.get("created_at") or dt.datetime.now(dt.timezone.utc).isoformat()
-    report = build_report(parse_form(issue.get("body", "")), int(issue["number"]), created)
+    report = report_from_issue(issue.get("body", ""), int(issue["number"]), created)
 
     errors = schema_errors(validator("report.schema.json"), report, f"issue #{issue['number']}")
     if errors:

@@ -1,9 +1,9 @@
 # EXAMPLE REPORT (illustrative, not a real result).
-schema: 1
+schema: 2
 game: example-dx11-game
 recipe: d3dmetal
-tier: silver
-fps_avg: 34
+stars: 2
+crashed: true
 hardware:
   chip: Apple M1
   chip_family: M1
@@ -12,5 +12,11 @@ hardware:
   memory_gb: 8
   macos: "26.4"
   rosetta: true
-date: "2026-10-12"
+settings: { detail: low, window: 1440x900 }
+measured:
+  seconds: 300
+  fps_avg: 24.0
+  fps_1pct_low: 9.5
+  histogram: [0, 0, 0, 5, 15, 25, 30, 25]
+date: "2026-11-05"
 notes: Example only.
