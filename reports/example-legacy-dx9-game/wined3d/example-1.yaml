@@ -2,14 +2,14 @@
 schema: 2
 game: example-legacy-dx9-game
 recipe: wined3d
-stars: 5
+stars: 2
 crashed: false
 hardware:
-  chip: Apple M3 Pro
-  chip_family: M3
-  chip_tier: Pro
-  gpu_cores: 18
-  memory_gb: 18
+  chip: Apple M2 Max
+  chip_family: M2
+  chip_tier: Max
+  gpu_cores: 30
+  memory_gb: 32
   macos: "27.1"
   rosetta: true
 date: "2026-11-04"
