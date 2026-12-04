@@ -5,7 +5,7 @@ A measured report (Distiller timed the session's frames):
   performance  60 = 40 × min(average FPS, 60) / 60 + 20 × min(1% low, 45) / 45
   smoothness   20 = 20 × share of frames at 30 FPS or faster (the histogram's first six buckets)
   stability    10 = 10 unless it crashed
-  rating       10 = 2 per star (1 to 5 stars)
+  rating       10 = 2 per star (0 to 5 stars)
 
 An unmeasured report has only stability and rating, scaled from 20 to 100, so a game that
 can't be measured (OpenGL) isn't held to 20 points; it's marked as not measured.

@@ -2,7 +2,7 @@
 
 ## Reporting how a game ran
 
-Use **Report How It Ran** in the Distiller app. A report has your rating (1 to 5 stars: how it was to play), whether the game crashed, your Mac, and, when you recorded the session with **Record Performance**, its measured frame rates. Signed in to GitHub, Distiller files it as an issue here with everything included; without signing in, it opens the **Report** issue form (rating, crashes and your Mac, not measured). A maintainer labels the issue and a workflow turns it into a pull request.
+Use **Report How It Ran** in the Distiller app. A report has your rating (0 to 5 stars: how it was to play), whether the game crashed, your Mac, and, when you recorded the session with **Record Performance**, its measured frame rates. Signed in to GitHub, Distiller files it as an issue here with everything included; without signing in, it opens the **Report** issue form (rating, crashes and your Mac, not measured). A maintainer labels the issue and a workflow turns it into a pull request.
 
 Each report is scored 0 to 100 (`scripts/scoring.py`):
 
@@ -11,7 +11,7 @@ Each report is scored 0 to 100 (`scripts/scoring.py`):
 | Performance | 60 | 40 × average FPS (up to 60) / 60, plus 20 × 1% low (up to 45) / 45 |
 | Smoothness | 20 | the share of frames at 30 FPS or faster |
 | Stability | 10 | 10 unless it crashed |
-| Rating | 10 | 2 per star |
+| Rating | 10 | 2 per star (0 to 5 stars) |
 
 A report that wasn't measured (for example a game drawing with OpenGL, which Distiller can't time yet) scores from stability and rating only, scaled to 100, and is shown as not measured. A recipe's score is the average of its reports', for each kind of Mac and overall, from the first report.
 
