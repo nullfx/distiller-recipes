@@ -20,7 +20,7 @@ body:
     attributes:
       label: Rating
       description: How was it to play?
-      options: ["5 - excellent", "4 - good", "3 - playable", "2 - poor", "1 - very poor", "0 - unplayable"]
+      options: ["5 - excellent", "4", "3", "2", "1", "0 - unplayable"]
     validations: { required: true }
   - type: dropdown
     id: crashed
