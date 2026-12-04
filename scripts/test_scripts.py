@@ -673,7 +673,7 @@ class IssueConversionTests(unittest.TestCase):
     BODY = "\n\n".join([
         "### Game slug\n\nexample-dx11-game",
         "### Recipe ID\n\nd3dmetal",
-        "### Rating\n\n4 - good",
+        "### Rating\n\n4",
         "### Crashed\n\nNo",
         "### Chip\n\nApple M4",
         "### Chip family\n\nM4",
@@ -699,7 +699,7 @@ class IssueConversionTests(unittest.TestCase):
         self.assertNotIn("measured", report, "The web form's reports aren't measured")
 
     def test_form_accepts_zero_stars(self):
-        body = self.BODY.replace("### Rating\n\n4 - good", "### Rating\n\n0 - unplayable")
+        body = self.BODY.replace("### Rating\n\n4", "### Rating\n\n0 - unplayable")
         report = issue_to_report.build_report(issue_to_report.parse_form(body), 42, "2026-11-05T10:00:00Z")
         self.assertEqual(report["stars"], 0)
         self.assertEqual(list(validator("report.schema.json").iter_errors(report)), [])
