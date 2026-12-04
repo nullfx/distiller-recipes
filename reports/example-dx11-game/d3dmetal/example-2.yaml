@@ -1,15 +1,16 @@
-# EXAMPLE REPORT (illustrative, not a real result).
-schema: 1
+# EXAMPLE REPORT (illustrative, not a real result). Not measured: scored from stars and crashes.
+schema: 2
 game: example-dx11-game
 recipe: d3dmetal
-tier: platinum
-fps_avg: 60
+stars: 4
+crashed: false
 hardware:
-  chip: Apple M3 Pro
-  chip_family: M3
-  chip_tier: Pro
-  gpu_cores: 18
-  memory_gb: 18
+  chip: Apple M2
+  chip_family: M2
+  chip_tier: Base
+  gpu_cores: 10
+  memory_gb: 16
   macos: "27.0"
   rosetta: true
-date: "2026-10-20"
+date: "2026-11-03"
+notes: Example only.

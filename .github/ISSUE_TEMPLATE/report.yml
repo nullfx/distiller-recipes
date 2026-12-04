@@ -1,7 +1,7 @@
 # Field ids must match CommunityClient.reportURL in the Distiller app, which pre-fills them.
 # Labels must match LABELS in scripts/issue_to_report.py.
 name: Compatibility report
-description: Tell other players how a recipe ran on your Mac. The Distiller app fills this in for you.
+description: Tell other players how a recipe ran on your Mac. Distiller files reports for you (with measured frame rates) when you're signed in to GitHub; this form is for reporting without it.
 title: "Report: "
 body:
   - type: markdown
@@ -16,15 +16,19 @@ body:
     attributes: { label: Recipe ID }
     validations: { required: true }
   - type: dropdown
-    id: tier
+    id: stars
     attributes:
-      label: Playability
-      description: "platinum: perfect out of the box · gold: perfect with the recipe's tweaks · silver: minor issues · bronze: major issues · borked: doesn't run"
-      options: [platinum, gold, silver, bronze, borked]
+      label: Rating
+      description: How was it to play?
+      options: ["5 - excellent", "4 - good", "3 - playable", "2 - poor", "1 - unplayable"]
     validations: { required: true }
-  - type: input
-    id: fps_avg
-    attributes: { label: Average FPS }
+  - type: dropdown
+    id: crashed
+    attributes:
+      label: Crashed
+      description: Did the game crash or have to be quit?
+      options: ["No", "Yes"]
+    validations: { required: true }
   - type: input
     id: chip
     attributes: { label: Chip, placeholder: Apple M3 Pro }

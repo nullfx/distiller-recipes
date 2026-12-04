@@ -19,6 +19,7 @@ import build_index  # noqa: E402
 import check_pr  # noqa: E402
 import components as components_rules  # noqa: E402
 import issue_to_report  # noqa: E402
+import scoring  # noqa: E402
 import update_components  # noqa: E402
 from common import ROOT, hardware_key, load_yaml, validator  # noqa: E402
 
@@ -409,10 +410,21 @@ class IndexTests(unittest.TestCase):
         del hardware["gpu_cores"]
         self.assertEqual(hardware_key(hardware), "M3-Pro-xgpu-18gb-macos27")
 
-    def test_summary_rounds_half_up_like_the_app(self):
-        reports = [{"tier": "gold"}, {"tier": "platinum"}]
-        self.assertEqual(build_index.summarize(reports)["tier"], "platinum")
-        self.assertIsNone(build_index.summarize([])["score"])
+    def test_scores_reports_and_averages_them(self):
+        measured = {"stars": 5, "crashed": False, "measured": {"fps_avg": 60, "fps_1pct_low": 45, "histogram": [0, 0, 100, 0, 0, 0, 0, 0]}}
+        self.assertEqual(scoring.report_score(measured), 100.0, "60 fps, 45 low, every frame at 60: full marks")
+        slow = {"stars": 3, "crashed": True, "measured": {"fps_avg": 30, "fps_1pct_low": 15, "histogram": [0, 0, 0, 0, 0, 50, 30, 20]}}
+        # 40×30/60 + 20×15/45 = 26.7; smoothness 20×50% = 10; crashed 0; 3 stars 6.
+        self.assertEqual(scoring.report_score(slow), 42.7)
+        unmeasured = {"stars": 4, "crashed": False}
+        self.assertEqual(scoring.report_score(unmeasured), 90.0, "(10 + 8) of 20, scaled to 100")
+        summary = build_index.summarize([measured, slow, unmeasured])
+        self.assertEqual(summary["rating"], round((100 + 42.7 + 90) / 3, 1), "Shown from the first report, averaged")
+        self.assertEqual(summary["stars"], 4.0)
+        self.assertEqual(summary["measured_reports"], 2)
+        self.assertEqual(summary["median_fps"], 45.0)
+        self.assertEqual(build_index.summarize([])["rating"], None)
+        self.assertNotIn("tier", summary, "No medals")
 
     def test_repository_is_valid(self):
         errors: list[str] = []
@@ -457,7 +469,7 @@ class GameFileTests(unittest.TestCase):
         self.assertEqual(errors, [])
         with mock.patch.object(build_index, "ROOT", self.root):
             index, details = build_index.build_index(games, recipes, reports, "https://github.com/nullfx/distiller-recipes")
-        self.assertEqual(index["schema"], 2)
+        self.assertEqual(index["schema"], 3)
         entry = index["games"][0]
         self.assertEqual(entry["description"], "A game.")
         self.assertEqual(entry["genres"], ["rpg"])
@@ -653,8 +665,8 @@ class IssueConversionTests(unittest.TestCase):
     BODY = "\n\n".join([
         "### Game slug\n\nexample-dx11-game",
         "### Recipe ID\n\nd3dmetal",
-        "### Playability\n\ngold",
-        "### Average FPS\n\n55",
+        "### Rating\n\n4 - good",
+        "### Crashed\n\nNo",
         "### Chip\n\nApple M4",
         "### Chip family\n\nM4",
         "### Chip tier\n\nBase",
@@ -674,6 +686,26 @@ class IssueConversionTests(unittest.TestCase):
         self.assertEqual(report["hardware"]["gpu_cores"], 10)
         self.assertEqual(report["components"], {"graphics": "d3dmetal@4.0"})
         self.assertEqual(report["date"], "2026-11-05")
+        self.assertEqual(report["stars"], 4)
+        self.assertFalse(report["crashed"])
+        self.assertNotIn("measured", report, "The web form's reports aren't measured")
+
+    def test_reads_distillers_yaml_block(self):
+        report = {
+            "schema": 2, "game": "example-dx11-game", "recipe": "d3dmetal", "stars": 5, "crashed": False,
+            "hardware": {"chip": "Apple M4", "chip_family": "M4", "chip_tier": "Base", "memory_gb": 16, "macos": "27.1", "rosetta": True},
+            "measured": {"seconds": 300, "fps_avg": 61.2, "fps_1pct_low": 44.0, "histogram": [0, 5, 90, 5, 0, 0, 0, 0]},
+            "date": "1999-01-01", "issue": 1, "owner": "someone",
+        }
+        body = "Filed by Distiller.\n\n```yaml\n" + yaml.safe_dump(report) + "```\n"
+        converted = issue_to_report.report_from_issue(body, 77, "2026-12-04T10:00:00Z")
+        self.assertEqual(list(validator("report.schema.json").iter_errors(converted)), [])
+        self.assertEqual(converted["issue"], 77, "From the issue, not the block")
+        self.assertEqual(converted["date"], "2026-12-04")
+        self.assertNotIn("owner", converted, "Only the report's own fields")
+        self.assertEqual(converted["measured"]["fps_avg"], 61.2)
+        broken = issue_to_report.report_from_issue("```yaml\n- not: a report\n```", 78, "2026-12-04")
+        self.assertTrue(list(validator("report.schema.json").iter_errors(broken)))
 
     def test_rejects_path_traversal_in_slug(self):
         body = self.BODY.replace("example-dx11-game", "../../.github")
