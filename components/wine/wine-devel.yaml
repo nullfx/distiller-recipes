@@ -1,0 +1,20 @@
+schema: 2
+tag: wine-devel
+kind: wine
+name: Wine Devel
+summary: The latest WineHQ development release, built for macOS by Gcenx.
+publisher: Gcenx
+homepage: https://github.com/Gcenx/macOS_Wine_builds
+license: LGPL-2.1-or-later
+watch:
+  github_release:
+    repository: Gcenx/macOS_Wine_builds
+    asset: '^wine-devel-([0-9][0-9.]*)-(?:osx64|macos-x64)\.tar\.xz$'
+provides:
+  family: winehq
+  arch: x86_64
+versions:
+  - version: '11.21'
+    url: https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.21/wine-devel-11.21-macos-x64.tar.xz
+    sha256: 9909b486657e10ab66c7279371ae1f990345b596b3b1b3a0cf21f28af24fa0ce
+    published: '2026-10-31'

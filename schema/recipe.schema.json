@@ -121,8 +121,22 @@
       "additionalProperties": false,
       "required": ["family"],
       "properties": {
-        "family": { "enum": ["crossover", "winehq", "gptk", "any"] },
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,39}$",
+          "description": "The Wine family, such as winehq, crossover or sikarugir, or any. A shared recipe's family must have a source in components/wine/ (a build only some players have, such as one made from Apple's Game Porting Toolkit, stays in local recipes)."
+        },
         "min_version": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$" },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,39}$",
+          "description": "Pins a Wine source of the family (components/wine/<source>.yaml), such as wine-staging. Without it, Distiller uses the family's recommended source."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9][0-9A-Za-z._-]{0,39}$",
+          "description": "Pins an exact version listed by the source (or the family's recommended source), for games that only work with it."
+        },
         "arch": { "enum": ["x86_64", "arm64", "universal"] }
       }
     },

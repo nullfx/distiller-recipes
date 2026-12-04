@@ -16,6 +16,24 @@ The easiest way: in Distiller choose **Create Recipe…**, test the game, then *
 4. Run `python3 scripts/build_index.py --check`.
 5. Open a pull request.
 
+## Sources (Wine builds, graphics layers and winetricks)
+
+Recipes name the Wine build they were checked with by its family (`stack.runner.family`). The standard families are `winehq` (WineHQ's releases, built for macOS by Gcenx), `crossover` (CodeWeavers' published CrossOver sources) and `sikarugir` (Sikarugir's Wine), plus `any`. Each family has one or more sources, one file each in `components/wine/<tag>.yaml` (graphics layers in `components/graphics/`, winetricks in `components/winetricks/`; `schema/component.schema.json` describes the format), and one source per family is `recommended`: the one Distiller uses unless a recipe names another. A recipe may pin a source (`stack.runner.source`, such as `wine-staging`) and an exact version (`stack.runner.version`) when a game only works with it.
+
+A source says who publishes it, its homepage and licence (SPDX), where new versions appear (`watch`: the publisher's GitHub releases with a file pattern whose first group is the version, a tag pattern for source archives, or a Homebrew cask or formula), and, for builds that leave out common libraries, which other Wine source supplies them (`libraries_from`). It also lists the `versions` Distiller may download, oldest first, each with its address and SHA-256. Distiller downloads only those, so it never asks GitHub or Homebrew itself, and a version a game stays on can always be downloaded again. A version that doesn't work keeps its entry and says why (`problem`); Distiller won't choose it on its own.
+
+New versions arrive as pull requests from the **Update components** workflow, which runs daily: it looks where each source's `watch` says, takes GitHub's or Homebrew's published checksum (or downloads the file and computes one), and opens one pull request per source. A maintainer checks and merges it.
+
+A recipe whose family has no source can't be shared (Validate checks this): add the source in the same pull request. A Wine build only some players have, such as one made from Apple's Game Porting Toolkit, belongs in local recipes. When you install a recipe naming a build Distiller doesn't know, Distiller asks you to describe its source, downloads and checks it, and can submit it as a pull request.
+
+A source is a program that runs on players' Macs, so the rules are stricter than for recipes, and a maintainer reviews every one:
+
+- **From its publisher only**: their own GitHub releases or tags (or the Homebrew package that downloads from them), never a mirror or a re-upload.
+- **Complete**: everything it needs is in its download or comes from another source (`libraries_from`).
+- **Licence declared**: Wine and builds of it are LGPL-2.1-or-later.
+- **D3DMetal**: Distiller and this repository never include Apple's software. If a build includes D3DMetal, its publisher answers for that under Apple's terms, and the source must say so (`contains_d3dmetal: true`) so players are told before downloading it.
+- From forks, sources can only be added; changing or removing a published source needs a maintainer.
+
 ## Pictures
 
 Each game can have an icon, `media/<game-slug>/icon.png` (a square PNG, 32–256 pixels, at most 256 KB), and each recipe up to three screenshots, `media/<game-slug>/<recipe-id>/1.jpg` to `3.jpg` (JPEGs 320–1600 pixels wide, at most 600 KB each; numbered from 1 without gaps; 1 is the cover). The catalogue and the app's Community tab show them. Distiller makes them during the community check: it reads the icon from the installed game's program, and while the game runs a small panel (or ⌃⌥⌘S from inside the game) captures its window whenever it shows something worth sharing (macOS asks once for Screen Recording permission). In the Submit window you pick up to three captures and the cover, and can leave the icon out. A game's icon is added with its first recipe and kept after that; a recipe's screenshots are replaced when the recipe is revised.
