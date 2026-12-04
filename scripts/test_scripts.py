@@ -426,6 +426,14 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(build_index.summarize([])["rating"], None)
         self.assertNotIn("tier", summary, "No medals")
 
+    def test_zero_stars_score_no_rating_points(self):
+        # 0 stars is a real answer (unplayable): the rating part is 0 of 10, not 2.
+        unplayable = {"stars": 0, "crashed": True}
+        self.assertEqual(scoring.report_score(unplayable), 0.0)
+        smooth_but_hated = {"stars": 0, "crashed": False, "measured": {"fps_avg": 60, "fps_1pct_low": 45, "histogram": [0, 0, 100, 0, 0, 0, 0, 0]}}
+        self.assertEqual(scoring.report_score(smooth_but_hated), 90.0)
+        self.assertEqual(build_index.summarize([unplayable, {"stars": 5, "crashed": False}])["stars"], 2.5)
+
     def test_repository_is_valid(self):
         errors: list[str] = []
         build_index.collect(errors)
@@ -689,6 +697,12 @@ class IssueConversionTests(unittest.TestCase):
         self.assertEqual(report["stars"], 4)
         self.assertFalse(report["crashed"])
         self.assertNotIn("measured", report, "The web form's reports aren't measured")
+
+    def test_form_accepts_zero_stars(self):
+        body = self.BODY.replace("### Rating\n\n4 - good", "### Rating\n\n0 - unplayable")
+        report = issue_to_report.build_report(issue_to_report.parse_form(body), 42, "2026-11-05T10:00:00Z")
+        self.assertEqual(report["stars"], 0)
+        self.assertEqual(list(validator("report.schema.json").iter_errors(report)), [])
 
     def test_reads_distillers_yaml_block(self):
         report = {

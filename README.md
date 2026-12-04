@@ -2,7 +2,7 @@
 
 Community recipes and compatibility reports for [Distiller](https://github.com/nullfx/distiller), a Wine launcher for Windows games on Apple silicon Macs.
 
-A **recipe** says how to install and run one game: which Wine build and graphics layer, which winetricks, registry settings and launch options, and how to adjust them for different Macs. A **report** says how a recipe ran on one Mac: the player's 1–5 star rating, whether it crashed, and the frame rates Distiller measured. Each report scores 0–100 and a recipe's score is the average of its reports' (`scripts/scoring.py`, explained in CONTRIBUTING.md). The Distiller app downloads `index.json`, which this repository builds from both, and ranks recipes by how they ran on Macs like yours.
+A **recipe** says how to install and run one game: which Wine build and graphics layer, which winetricks, registry settings and launch options, and how to adjust them for different Macs. A **report** says how a recipe ran on one Mac: the player's 0–5 star rating, whether it crashed, and the frame rates Distiller measured. Each report scores 0–100 and a recipe's score is the average of its reports' (`scripts/scoring.py`, explained in CONTRIBUTING.md). The Distiller app downloads `index.json`, which this repository builds from both, and ranks recipes by how they ran on Macs like yours.
 
 ## Layout
 
