@@ -1,0 +1,17 @@
+# Guild Wars. Added from Distiller.
+schema: 1
+slug: guild-wars
+title: Guild Wars
+publisher: ArenaNet / NCSoft
+developer: ArenaNet / NCSoft
+genres:
+- mmo
+description: A classic online role-playing game set in the world of Tyria. Pick eight
+  skills from hundreds, bring heroes and henchmen along as your party, and compete
+  in player-versus-player arenas, with no subscription fees. Includes the Prophecies,
+  Factions and Nightfall campaigns, the Eye of the North expansion, and the new Afterlife
+  adventure.
+website: https://guildwars.com
+installer:
+  url: https://cloudfront.guildwars2.com/client/GwSetup.exe
+release_year: 2005
