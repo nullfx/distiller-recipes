@@ -12,7 +12,7 @@ Each **game** has **configurations**: ways to run it, each a mix of a Wine distr
 | `recipes/<game-slug>/<configuration-id>.yaml` | One recipe (a configuration or a variant of one) per file; the file name is its ID (`scripts/configuration_id.py`). |
 | `reports/<game-slug>/<configuration-id>/<report-id>.yaml` | One report per file (`schema/report.schema.json`, schema 3). |
 | `media/<game-slug>/icon.png` | The game's icon: a square PNG, 32–256 pixels, at most 256 KB. |
-| `media/<game-slug>/<configuration-id>/<1-3>.jpg` | Up to three screenshots from the recipe's community check, numbered from 1 (the cover): JPEGs 320–1600 pixels wide, at most 600 KB each. |
+| `media/<game-slug>/<configuration-id>/<1-3>.jpg` | Up to three screenshots from the recipe's community check, numbered from 1 (the cover): JPEGs 320–1920 pixels wide, at most 900 KB each. |
 | `components/<wine\|graphics\|winetricks>/<tag>.yaml` | Sources: where each Wine build, graphics layer and winetricks comes from, and the versions Distiller may download (address and SHA-256). Wine sources provide the families recipes name (`stack.runner.family`: `winehq`, `crossover`, `sikarugir`). Kept current by the Update components workflow's pull requests. Published as `dist/components.json`. |
 | `schema/` | JSON Schemas for games, recipes, reports and sources. |
 | `scripts/build_index.py` | Validates everything and writes `dist/index.json` (the catalogue), `dist/games/<slug>.json` (each game in full), `dist/examples.json` (the example games) and `dist/media/` (the listed games' pictures). |

@@ -45,7 +45,7 @@ GAME_FIELDS = ["publisher", "developer", "release_year", "genres", "description"
 # the cover). The Distiller app makes them within these limits (CommunityMedia.swift); keep
 # the two in sync.
 ICON_MIN, ICON_MAX, ICON_MAX_BYTES = 32, 256, 256 * 1024
-SCREENSHOT_MIN_WIDTH, SCREENSHOT_MAX_WIDTH, SCREENSHOT_MAX_BYTES = 320, 1600, 600 * 1024
+SCREENSHOT_MIN_WIDTH, SCREENSHOT_MAX_WIDTH, SCREENSHOT_MAX_BYTES = 320, 1920, 900 * 1024
 MAX_SCREENSHOTS = 3
 MEDIA_LAYOUT = "pictures go in media/<game-slug>/icon.png or media/<game-slug>/<recipe-id>/<1-3>.jpg"
 
