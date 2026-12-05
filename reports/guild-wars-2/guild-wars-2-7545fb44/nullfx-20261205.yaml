@@ -1,0 +1,45 @@
+schema: 3
+game: guild-wars-2
+recipe: guild-wars-2-7545fb44
+stars: 5
+crashed: false
+hardware:
+  chip: Apple M3 Pro
+  chip_family: M3
+  chip_tier: Pro
+  gpu_cores: 18
+  memory_gb: 36
+  macos: 27.2.1
+  rosetta: true
+components:
+  wine: sikarugir@10.0_8
+  graphics: d3dmetal@4.0b3
+settings:
+  detail: ultra
+  frame_limit: none
+  window: 1920x1049
+  upscaling: none
+  refresh_hz: 75
+measured:
+  seconds: 211.7
+  fps_avg: 63.5
+  fps_1pct_low: 32.9
+  fps_01pct_low: 18.4
+  frame_ms_p50: 13.34
+  frame_ms_p95: 26.68
+  gpu_ms_p50: 12.91
+  histogram:
+  - 0
+  - 0
+  - 82.1
+  - 0
+  - 0
+  - 17.7
+  - 0.1
+  - 0
+  timeline_fps:
+  - 61.1
+  - 64.3
+  - 64.1
+  - 65.1
+date: '2026-12-05'
