@@ -1,7 +1,7 @@
 # EXAMPLE REPORT (illustrative, not a real result).
-schema: 2
+schema: 3
 game: example-dx11-game
-recipe: dxmt-low-memory
+recipe: example-dx11-game-023bf796
 stars: 3
 crashed: false
 hardware:

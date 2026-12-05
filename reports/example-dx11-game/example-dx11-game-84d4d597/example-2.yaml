@@ -1,7 +1,7 @@
 # EXAMPLE REPORT (illustrative, not a real result). Not measured: scored from stars and crashes.
-schema: 2
+schema: 3
 game: example-dx11-game
-recipe: d3dmetal
+recipe: example-dx11-game-84d4d597
 stars: 4
 crashed: false
 hardware:

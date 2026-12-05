@@ -1,0 +1,127 @@
+{
+  "seed_version": 1,
+  "cases": [
+    {
+      "recipe": {
+        "game": {
+          "slug": "guild-wars-2"
+        },
+        "stack": {
+          "runner": {
+            "family": "winehq"
+          },
+          "graphics": "dxvk"
+        }
+      },
+      "seed": "distiller-configuration 1\ngame=guild-wars-2\nwine=winehq\nwine_version=\ngraphics=dxvk\ngraphics_version=\nwinetricks=\ntarget=\n",
+      "id": "guild-wars-2-04b5cfde",
+      "long_id": "guild-wars-2-04b5cfde9f3e"
+    },
+    {
+      "recipe": {
+        "game": {
+          "slug": "guild-wars-2"
+        },
+        "stack": {
+          "runner": {
+            "family": "winehq",
+            "source": "wine-staging",
+            "version": "11.21",
+            "min_version": "11.0"
+          },
+          "graphics": "dxvk",
+          "graphics_version": "1.10.3-20230507-repack"
+        },
+        "prefix": {
+          "winetricks": [
+            "vcrun2022",
+            "corefonts"
+          ]
+        }
+      },
+      "seed": "distiller-configuration 1\ngame=guild-wars-2\nwine=wine-staging\nwine_version=11.21\ngraphics=dxvk\ngraphics_version=1.10.3-20230507-repack\nwinetricks=corefonts,vcrun2022\ntarget=\n",
+      "id": "guild-wars-2-fc8e9343",
+      "long_id": "guild-wars-2-fc8e934381ec"
+    },
+    {
+      "recipe": {
+        "game": {
+          "slug": "guild-wars-2"
+        },
+        "stack": {
+          "runner": {
+            "family": "sikarugir",
+            "source": "sikarugir",
+            "version": "10.0_8"
+          },
+          "graphics": "d3dmetal"
+        },
+        "prefix": {
+          "winetricks": [
+            "corefonts"
+          ]
+        },
+        "install": [
+          {
+            "winetricks": [
+              "vcrun2022",
+              "CoreFonts"
+            ]
+          },
+          {
+            "run_windows": {
+              "path": "cache/setup.exe"
+            }
+          }
+        ]
+      },
+      "seed": "distiller-configuration 1\ngame=guild-wars-2\nwine=sikarugir\nwine_version=10.0_8\ngraphics=d3dmetal\ngraphics_version=\nwinetricks=corefonts,vcrun2022\ntarget=\n",
+      "id": "guild-wars-2-4dac5f86",
+      "long_id": "guild-wars-2-4dac5f8694bc"
+    },
+    {
+      "recipe": {
+        "game": {
+          "slug": "example-dx11-game"
+        },
+        "stack": {
+          "runner": {
+            "family": "any"
+          },
+          "graphics": "dxmt"
+        },
+        "target": {
+          "max_memory_gb": 8,
+          "chip_tier": [
+            "Pro",
+            "Base"
+          ],
+          "min_gpu_cores": 8
+        }
+      },
+      "seed": "distiller-configuration 1\ngame=example-dx11-game\nwine=any\nwine_version=\ngraphics=dxmt\ngraphics_version=\nwinetricks=\ntarget=max_memory_gb:8,chip_tier:Base|Pro,min_gpu_cores:8\n",
+      "id": "example-dx11-game-265914a8",
+      "long_id": "example-dx11-game-265914a87cbc"
+    },
+    {
+      "recipe": {
+        "game": {
+          "slug": "portal-2"
+        },
+        "stack": {
+          "runner": {
+            "family": "crossover"
+          },
+          "graphics": "wined3d"
+        },
+        "target": {
+          "min_memory_gb": 32,
+          "chip_tier": "Max"
+        }
+      },
+      "seed": "distiller-configuration 1\ngame=portal-2\nwine=crossover\nwine_version=\ngraphics=wined3d\ngraphics_version=\nwinetricks=\ntarget=min_memory_gb:32,chip_tier:Max\n",
+      "id": "portal-2-5c75a5d7",
+      "long_id": "portal-2-5c75a5d7c1b3"
+    }
+  ]
+}

@@ -2,14 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/nullfx/distiller-recipes/blob/main/schema/report.schema.json",
   "title": "Distiller report",
-  "description": "One player's result for one recipe on one Mac: their rating (0–5 stars), whether it crashed, and, when Distiller measured the session, its frame rates. Lives at reports/<game>/<recipe>/<report-id>.yaml. The index scores each report 0–100 (scripts/scoring.py).",
+  "description": "One player's result for one configuration (recipe) on one Mac: their rating (0–5 stars), whether it crashed, and, when Distiller measured the session, its frame rates. Lives at reports/<game>/<recipe>/<report-id>.yaml. The index scores each report 0–100 (scripts/scoring.py).",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "game", "recipe", "stars", "crashed", "hardware", "date"],
   "properties": {
-    "schema": { "const": 2 },
+    "schema": { "const": 3, "description": "3: the recipe is a configuration ID, and revision says which version of it ran." },
     "game": { "$ref": "#/$defs/slug" },
-    "recipe": { "$ref": "#/$defs/slug" },
+    "recipe": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{8}([0-9a-f]{4})?(-[1-9][0-9]*)?$", "maxLength": 82, "description": "The configuration's ID (recipes/<game>/<recipe>.yaml)." },
+    "revision": { "type": "string", "pattern": "^[0-9a-f]{12}$", "description": "The recipe file's revision the player ran, as the index published it (the first 12 hex of its SHA-256). Absent when the report comes with the recipe itself, in the same pull request. A report on an older revision counts, and is shown as from before the recipe changed." },
     "stars": { "type": "integer", "minimum": 0, "maximum": 5, "description": "How it was to play, from the player: 0 (unplayable) to 5 (excellent)." },
     "crashed": { "type": "boolean", "description": "The game crashed or had to be quit during the session." },
     "hardware": {

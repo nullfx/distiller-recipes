@@ -10,6 +10,8 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parent.parent
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
+# A recipe's ID: <game slug>-<8 or 12 hex>[-<variant>] (configuration_id.py).
+CONFIGURATION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{8}(?:[0-9a-f]{4})?(?:-[1-9][0-9]*)?$")
 
 
 class _Loader(yaml.SafeLoader):

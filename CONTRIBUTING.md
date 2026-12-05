@@ -1,5 +1,20 @@
 # Contributing recipes and reports
 
+## Games, configurations and variants
+
+A game (`games/<game-slug>.yaml`) has **configurations**: ways to run it. A configuration is the mix of
+
+- the Wine distribution (`stack.runner.source`, else `stack.runner.family`) and its version, when the recipe pins one (`stack.runner.version`);
+- the graphics layer (`stack.graphics`) and its version, when pinned (`stack.graphics_version`);
+- the winetricks components it installs (`prefix.winetricks` and `winetricks` steps);
+- the Macs it's built for, when it says (`target`: `min_memory_gb`, `max_memory_gb`, `chip_tier`, `min_gpu_cores`).
+
+Its ID is the game's slug and the first 8 hex characters of a hash of those (`scripts/configuration_id.py`): `guild-wars-2-3f9a1c07`. Distiller makes it, and Validate checks it, so nobody types an ID and the same setup gets the same ID on every Mac. A `min_version` is a floor, not a configuration, so it isn't part of the ID; nor are launch options, environment variables, registry settings or DLL overrides. (Should two different configurations of a game ever share the first 8 characters, the later one uses 12.)
+
+Recipes with the same configuration but other settings are **variants**, numbered from 2: `guild-wars-2-3f9a1c07-2`. They sit beside the first and never replace it, each with its own reports. A variant has to differ from the others in more than its name or notes. To change a recipe, its authors edit it; anyone else adds a variant.
+
+Every published recipe has a **revision**, the first 12 hex characters of the file's SHA-256, and reports record the revision they ran. When a recipe changes, its older reports still count, and are shown as from before the change.
+
 ## Reporting how a game ran
 
 Use **Report How It Ran** in the Distiller app. A report has your rating (0 to 5 stars: how it was to play), whether the game crashed, your Mac, and, when you recorded the session with **Record Performance**, its measured frame rates. Signed in to GitHub, Distiller files it as an issue here with everything included; without signing in, it opens the **Report** issue form (rating, crashes and your Mac, not measured). A maintainer labels the issue and a workflow turns it into a pull request.
@@ -15,6 +30,8 @@ Each report is scored 0 to 100 (`scripts/scoring.py`):
 
 A report that wasn't measured (for example a game drawing with OpenGL, which Distiller can't time yet) scores from stability and rating only, scaled to 100, and is shown as not measured. A recipe's score is the average of its reports', for each kind of Mac and overall, from the first report.
 
+Which recipe is shown first also depends on how many people reported it: the ranking number (`ranked` in the index) is the average score pulled toward 50 as if it had three more reports of 50. One perfect report ranks about 62; hundreds of reports averaging 80 rank about 80. The score shown stays the plain average.
+
 ## Submitting a recipe from Distiller
 
 The easiest way: in Distiller choose **Create Recipe…**, test the game, then **Submit to Community…**. The app forks this repository to your GitHub account and opens a pull request for you. You need a GitHub account; the app asks for access to public repositories only.
@@ -22,7 +39,7 @@ The easiest way: in Distiller choose **Create Recipe…**, test the game, then *
 ## Writing a recipe by hand
 
 1. If the game is new, add `games/<game-slug>.yaml` (see `schema/game.schema.json` and the examples in `games/`): its title, publisher, a one-paragraph description in your own words, and the official installer: its link, its download page, or both. Recipes' `game.title` and `game.installer` must match it.
-2. Copy an example from `recipes/` into `recipes/<game-slug>/<recipe-id>.yaml`. The folder name must equal `game.slug`, and the file name must equal `id`.
+2. Copy an example from `recipes/` into `recipes/<game-slug>/`, set `schema: 4` and your settings, then get its ID with `python3 scripts/configuration_id.py <file>` (add `-2`, `-3`… if that configuration is already here with other settings). Set `id` to it and name the file `<id>.yaml`. The folder name must equal `game.slug`.
 3. Test it on your own Mac: `distiller recipe validate <file>`, then `distiller install <file>` and `distiller launch <game-id>`.
 4. Run `python3 scripts/build_index.py --check`.
 5. Open a pull request.
@@ -47,11 +64,11 @@ A source is a program that runs on players' Macs, so the rules are stricter than
 
 ## Pictures
 
-Each game can have an icon, `media/<game-slug>/icon.png` (a square PNG, 32–256 pixels, at most 256 KB), and each recipe up to three screenshots, `media/<game-slug>/<recipe-id>/1.jpg` to `3.jpg` (JPEGs 320–1600 pixels wide, at most 600 KB each; numbered from 1 without gaps; 1 is the cover). The catalogue and the app's Community tab show them. Distiller makes them during the community check: it reads the icon from the installed game's program, and while the game runs a small panel (or ⌃⌥⌘S from inside the game) captures its window whenever it shows something worth sharing (macOS asks once for Screen Recording permission). In the Submit window you pick up to three captures and the cover, and can leave the icon out. A game's icon is added with its first recipe and kept after that; a recipe's screenshots are replaced when the recipe is revised.
+Each game can have an icon, `media/<game-slug>/icon.png` (a square PNG, 32–256 pixels, at most 256 KB), and each recipe up to three screenshots, `media/<game-slug>/<configuration-id>/1.jpg` to `3.jpg` (JPEGs 320–1600 pixels wide, at most 600 KB each; numbered from 1 without gaps; 1 is the cover). The catalogue and the app's Community tab show them. Distiller makes them during the community check: it reads the icon from the installed game's program, and while the game runs a small panel (or ⌃⌥⌘S from inside the game) captures its window whenever it shows something worth sharing (macOS asks once for Screen Recording permission). In the Submit window you pick up to three captures and the cover, and can leave the icon out. A game's icon is added with its first recipe and kept after that; a recipe's screenshots are replaced when the recipe is revised.
 
 Pictures show the publisher's artwork. They're here only to identify the game, they stay the publisher's property, and they aren't covered by this repository's MIT license. Only submit screenshots you captured yourself, of the game itself, with nothing personal on screen (account names, chat). No artwork copied from websites or stores.
 
-To improve someone else's recipe without replacing it, make a fork: a new file with a new `id` and `forked_from: <game-slug>/<recipe-id>`.
+To improve someone else's recipe without replacing it, add a variant (same configuration, other settings) or a new configuration, with `forked_from: <game-slug>/<configuration-id>` naming the one you started from.
 
 ## Rules
 

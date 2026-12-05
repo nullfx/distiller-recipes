@@ -1,8 +1,8 @@
 # EXAMPLE RECIPE. Shows download (with a placeholder checksum), extract, copy and dll_override.
 # The download below will fail its checksum on purpose: replace url and sha256 with a real,
 # official patch before using this as a template.
-schema: 1
-id: wined3d
+schema: 4
+id: example-legacy-dx9-game-6c74ceaa
 name: WineD3D with the 1.1 patch
 authors: [distiller-maintainers]
 

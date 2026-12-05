@@ -1,9 +1,11 @@
-# EXAMPLE RECIPE: a fork of example-dx11-game/d3dmetal tuned for 8 GB Macs.
-schema: 1
-id: dxmt-low-memory
-name: DXMT for 8 GB Macs
-forked_from: example-dx11-game/d3dmetal
+# EXAMPLE RECIPE: a configuration built for Macs with 8 GB of memory (target), forked from the D3DMetal one.
+schema: 4
+id: example-dx11-game-023bf796
+name: Low textures for 8 GB Macs
+forked_from: example-dx11-game/example-dx11-game-84d4d597
 authors: [distiller-maintainers]
+target:
+  max_memory_gb: 8
 
 game:
   title: Example DX11 Game
@@ -32,8 +34,3 @@ env:
 launch:
   exe: 'C:\Games\Example DX11 Game\Game.exe'
   args: ["-windowed", "-textures=low"]
-
-overlays:
-  - when: { memory_gb: ">=16" }
-    note: Medium textures when memory allows
-    args: ["-windowed", "-textures=medium"]

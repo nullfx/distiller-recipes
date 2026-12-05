@@ -1,7 +1,7 @@
 # EXAMPLE REPORT (illustrative, not a real result).
-schema: 2
+schema: 3
 game: example-dx11-game
-recipe: d3dmetal
+recipe: example-dx11-game-84d4d597
 stars: 5
 crashed: false
 hardware:
