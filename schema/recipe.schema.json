@@ -2,60 +2,38 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/nullfx/distiller-recipes/blob/main/schema/recipe.schema.json",
   "title": "Distiller recipe",
-  "description": "How to install and run one Windows game on macOS with Wine. Recipes are data only: no step can run a command on the Mac itself.",
+  "description": "How to run one Windows game on macOS with Wine: one configuration of the game (a Wine distribution and version, a graphics layer and version, winetricks components and, optionally, the Macs it's built for). Its id is made from those (scripts/configuration_id.py), never typed. Recipes are data only: no step can run a command on the Mac itself.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "id", "game", "stack"],
-  "allOf": [
-    {
-      "if": { "properties": { "schema": { "const": 1 } } },
-      "then": {
-        "description": "Schema 1 recipes can't use publisher signatures or downloads from a publisher's page, so versions of Distiller that only read schema 1 never meet them.",
-        "properties": {
-          "game": { "properties": { "installer": { "required": ["url"], "not": { "required": ["updates"] } } } },
-          "install": {
-            "items": {
-              "not": {
-                "anyOf": [
-                  { "required": ["download"], "properties": { "download": { "required": ["signer"] } } },
-                  { "required": ["user_download"] }
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "schema": { "const": 2 } } },
-      "then": {
-        "description": "Schema 2 downloads have a sha256 or a signer, not both: versions of Distiller that read only up to schema 2 refuse both.",
-        "properties": {
-          "install": {
-            "items": {
-              "not": {
-                "anyOf": [
-                  { "required": ["download"], "properties": { "download": { "required": ["sha256", "signer"] } } },
-                  { "required": ["user_download"], "properties": { "user_download": { "required": ["sha256", "signer"] } } }
-                ]
-              }
-            }
-          }
-        }
-      }
-    }
-  ],
   "properties": {
-    "schema": { "enum": [1, 2, 3], "description": "1; 2 when a download is verified by its publisher's signature (signer, game.installer.updates) or downloaded by the player from the publisher's page (user_download, or game.installer with only a page); 3 when a download has both a sha256 and a signer (either passing is enough). Older versions of Distiller read only the lower numbers." },
-    "id": { "$ref": "#/$defs/slug", "description": "Unique within the game; also the file name." },
-    "name": { "type": "string", "maxLength": 80, "description": "A short label, such as 'D3DMetal, high settings'." },
+    "schema": { "const": 4, "description": "4: configuration IDs, target and stack.graphics_version, with everything earlier versions had (publisher signatures, downloads from a publisher's page, a sha256 and a signer together). Versions of Distiller that read only up to 3 refuse it rather than ignore its fields." },
+    "id": { "$ref": "#/$defs/configuration_id", "description": "<game slug>-<8 hex> (12 after a collision), plus -<n> for a variant: the game's slug and the hash of the configuration (scripts/configuration_id.py). Also the file name. Distiller makes it; build_index.py checks it." },
+    "name": { "type": "string", "maxLength": 80, "description": "An optional short label, such as 'High settings'. Distiller also describes a configuration from its stack." },
     "forked_from": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}$",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{8}([0-9a-f]{4})?(-[1-9][0-9]*)?$",
       "description": "<game-slug>/<recipe-id> of the recipe this one started from."
     },
     "authors": { "type": "array", "items": { "type": "string", "maxLength": 80 }, "maxItems": 20 },
     "notes": { "type": "string", "maxLength": 2000 },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "The Macs this configuration is built for; absent, any Mac. Part of the configuration ID, so a configuration for small Macs is separate from one for large ones.",
+      "properties": {
+        "min_memory_gb": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "max_memory_gb": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "chip_tier": {
+          "oneOf": [
+            { "enum": ["Base", "Pro", "Max", "Ultra"] },
+            { "type": "array", "items": { "enum": ["Base", "Pro", "Max", "Ultra"] }, "minItems": 1, "uniqueItems": true }
+          ]
+        },
+        "min_gpu_cores": { "type": "integer", "minimum": 1, "maximum": 256 }
+      }
+    },
     "game": {
       "type": "object",
       "additionalProperties": false,
@@ -72,8 +50,8 @@
           "description": "The publisher's official, publicly downloadable installer. Shared recipes install from it; Distiller's community check proves that works before submitting. It has a direct link (url), the publisher's download page (page), or both.",
           "properties": {
             "url": { "type": "string", "pattern": "^https://[^/\\s]+/", "description": "The installer file itself, a link that works on its own (no cookies or expiring signature)." },
-            "page": { "type": "string", "pattern": "^https://[^/\\s]+/", "description": "The publisher's download page, where a player can always get the installer. With no url (schema 2), players download the installer there themselves, in Distiller's browser." },
-            "updates": { "type": "boolean", "description": "The installer changes with every update (a game launcher's, for example), so shared recipes check its publisher's signature instead of a checksum. Schema 2." },
+            "page": { "type": "string", "pattern": "^https://[^/\\s]+/", "description": "The publisher's download page, where a player can always get the installer. With no url, players download the installer there themselves, in Distiller's browser." },
+            "updates": { "type": "boolean", "description": "The installer changes with every update (a game launcher's, for example), so shared recipes check its publisher's signature instead of a checksum." },
             "args": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 20 }
           }
         }
@@ -86,6 +64,11 @@
       "properties": {
         "runner": { "$ref": "#/$defs/runner" },
         "graphics": { "$ref": "#/$defs/graphics" },
+        "graphics_version": {
+          "type": "string",
+          "pattern": "^[0-9][0-9A-Za-z._-]{0,39}$",
+          "description": "Pins an exact version of the graphics layer, as its source lists it (components/graphics/), for games that only work with it. Part of the configuration ID."
+        },
         "sync": { "$ref": "#/$defs/sync" }
       }
     },
@@ -116,6 +99,7 @@
   },
   "$defs": {
     "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" },
+    "configuration_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{8}([0-9a-f]{4})?(-[1-9][0-9]*)?$", "maxLength": 82 },
     "runner": {
       "type": "object",
       "additionalProperties": false,
@@ -267,11 +251,11 @@
           "additionalProperties": false,
           "required": ["url", "to"],
           "anyOf": [{ "required": ["sha256"] }, { "required": ["signer"] }],
-          "description": "Verified by its sha256, its publisher's signature (signer), or both: with both, either passing is enough (schema 3), so the recipe keeps working when the publisher ships a new installer.",
+          "description": "Verified by its sha256, its publisher's signature (signer), or both: with both, either passing is enough, so the recipe keeps working when the publisher ships a new installer.",
           "properties": {
             "url": { "type": "string", "pattern": "^https://", "maxLength": 1000 },
             "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
-            "signer": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^\\S(.*\\S)?$", "description": "The publisher named in the installer's Authenticode signature (its code-signing certificate's common name; checked as of the signature's timestamp). Schema 2 alone, schema 3 with a sha256." },
+            "signer": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^\\S(.*\\S)?$", "description": "The publisher named in the installer's Authenticode signature (its code-signing certificate's common name; checked as of the signature's timestamp)." },
             "to": { "$ref": "#/$defs/bottle_path" }
           }
         },
@@ -317,7 +301,7 @@
           }
         },
         "user_download": {
-          "description": "The player downloads a file from the publisher's page themselves, in Distiller's browser (or their own, from the command line), for installers with no link that works on its own. Distiller checks it like a download. Schema 2.",
+          "description": "The player downloads a file from the publisher's page themselves, in Distiller's browser (or their own, from the command line), for installers with no link that works on its own. Distiller checks it like a download.",
           "type": "object",
           "additionalProperties": false,
           "required": ["id", "prompt", "page", "to"],

@@ -17,11 +17,13 @@ import subprocess
 import sys
 
 GAME = re.compile(r"^games/[a-z0-9][a-z0-9-]{1,63}\.yaml$")
-RECIPE = re.compile(r"^recipes/[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}\.yaml$")
-REPORT = re.compile(r"^reports/[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}\.yaml$")
+# A configuration ID: <game slug>-<8 or 12 hex>[-<variant>] (scripts/configuration_id.py).
+CONFIGURATION = r"[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{8}(?:[0-9a-f]{4})?(?:-[1-9][0-9]*)?"
+RECIPE = re.compile(rf"^recipes/[a-z0-9][a-z0-9-]{{1,63}}/{CONFIGURATION}\.yaml$")
+REPORT = re.compile(rf"^reports/[a-z0-9][a-z0-9-]{{1,63}}/{CONFIGURATION}/[a-z0-9][a-z0-9-]{{1,63}}\.yaml$")
 # A game's icon and a recipe's screenshots (up to three) from its community check.
 ICON = re.compile(r"^media/[a-z0-9][a-z0-9-]{1,63}/icon\.png$")
-SCREENSHOT = re.compile(r"^media/[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}/[1-3]\.jpg$")
+SCREENSHOT = re.compile(rf"^media/[a-z0-9][a-z0-9-]{{1,63}}/{CONFIGURATION}/[1-3]\.jpg$")
 # A source for a Wine build, graphics layer or winetricks.
 COMPONENT = re.compile(r"^components/(wine|graphics|winetricks)/[a-z0-9][a-z0-9-]{1,39}\.yaml$")
 

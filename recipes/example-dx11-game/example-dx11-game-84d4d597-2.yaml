@@ -1,8 +1,8 @@
-# EXAMPLE RECIPE. It shows the format; the game and its settings are illustrative and untested.
-# Delete the example-* folders before you publish the repository.
-schema: 1
-id: d3dmetal
-name: D3DMetal, default settings
+# EXAMPLE RECIPE: a variant (-2) of the D3DMetal configuration. Same Wine, graphics layer and winetricks,
+# so the same configuration ID, but other launch options: it sits beside the first, never replacing it.
+schema: 4
+id: example-dx11-game-84d4d597-2
+name: Full screen, borderless
 authors: [distiller-maintainers]
 notes: >
   A DirectX 11 game installed from an installer the player already owns.
@@ -43,7 +43,7 @@ env:
 
 launch:
   exe: 'C:\Games\Example DX11 Game\Game.exe'
-  args: ["-windowed"]
+  args: ["-fullscreen", "-borderless"]
 
 overlays:
   - when: { memory_gb: "<16" }

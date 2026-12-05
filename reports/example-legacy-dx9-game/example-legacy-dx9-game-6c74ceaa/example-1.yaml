@@ -1,7 +1,7 @@
 # EXAMPLE REPORT (illustrative, not a real result). A Direct3D 9 game drawing with OpenGL: not measured.
-schema: 2
+schema: 3
 game: example-legacy-dx9-game
-recipe: wined3d
+recipe: example-legacy-dx9-game-6c74ceaa
 stars: 2
 crashed: false
 hardware:

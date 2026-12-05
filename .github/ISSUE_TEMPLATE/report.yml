@@ -13,7 +13,7 @@ body:
     validations: { required: true }
   - type: input
     id: recipe_id
-    attributes: { label: Recipe ID }
+    attributes: { label: Recipe ID, description: "The configuration ID, such as guild-wars-2-3f9a1c07 (Distiller fills it in)." }
     validations: { required: true }
   - type: dropdown
     id: stars

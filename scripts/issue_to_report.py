@@ -20,7 +20,7 @@ import sys
 
 import yaml
 
-from common import ROOT, SLUG, schema_errors, validator
+from common import CONFIGURATION_ID, ROOT, SLUG, schema_errors, validator
 
 # Issue form labels → report fields. Keep in sync with .github/ISSUE_TEMPLATE/report.yml.
 LABELS = {
@@ -61,7 +61,7 @@ def to_int(value: str | None):
 
 
 YAML_BLOCK = re.compile(r"```ya?ml\s*\n(.*?)\n```", re.DOTALL)
-REPORT_FIELDS = {"schema", "game", "recipe", "stars", "crashed", "hardware", "components", "settings", "measured", "notes"}
+REPORT_FIELDS = {"schema", "game", "recipe", "revision", "stars", "crashed", "hardware", "components", "settings", "measured", "notes"}
 
 
 def report_from_block(body: str) -> dict | None:
@@ -92,7 +92,7 @@ def build_report(fields: dict[str, str], number: int, created_at: str) -> dict:
         hardware["gpu_cores"] = to_int(fields["gpu_cores"])
     stars = fields.get("stars", "")
     report = {
-        "schema": 2,
+        "schema": 3,
         "game": fields.get("game_slug"),
         "recipe": fields.get("recipe_id"),
         "stars": to_int(stars[:1]) if stars[:1].isdigit() else stars,
@@ -132,7 +132,7 @@ def main() -> int:
         return 1
 
     game, recipe = report["game"], report["recipe"]
-    assert SLUG.match(game) and SLUG.match(recipe)  # guaranteed by the schema; checked again before use in a path
+    assert SLUG.match(game) and CONFIGURATION_ID.match(recipe)  # guaranteed by the schema; checked again before use in a path
     if not (ROOT / "recipes" / game / f"{recipe}.yaml").exists():
         print(f"issue #{issue['number']}: there's no recipe {game}/{recipe}", file=sys.stderr)
         return 1

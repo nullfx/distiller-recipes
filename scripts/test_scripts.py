@@ -18,12 +18,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_index  # noqa: E402
 import check_pr  # noqa: E402
 import components as components_rules  # noqa: E402
+import configuration_id as config  # noqa: E402
 import issue_to_report  # noqa: E402
 import scoring  # noqa: E402
 import update_components  # noqa: E402
 from common import ROOT, hardware_key, load_yaml, validator  # noqa: E402
 
-BASE = load_yaml(ROOT / "recipes/example-dx11-game/d3dmetal.yaml")
+D3DMETAL = "example-dx11-game-84d4d597"
+WINED3D = "example-legacy-dx9-game-6c74ceaa"
+BASE = load_yaml(ROOT / f"recipes/example-dx11-game/{D3DMETAL}.yaml")
 
 
 def recipe_errors(data) -> list:
@@ -67,81 +70,54 @@ class RecipeSchemaTests(unittest.TestCase):
             with self.subTest(step=step):
                 self.assertTrue(recipe_errors(with_change(lambda d: d["install"].append(step))))
 
-    def test_installers_that_update_are_checked_by_signature_in_schema_2(self):
+    def test_schema_4_has_every_kind_of_download(self):
         url = "https://downloads.example.com/getInstaller?os=win"
-        signed = {"download": {"url": url, "signer": "Example Publisher, Inc.", "to": "cache/Setup.exe"}}
-
-        def signed_recipe(schema, step=signed, updates=True):
-            def change(d):
-                d["schema"] = schema
-                d["game"]["installer"] = {"url": url, **({"updates": True} if updates else {})}
-                d["install"] = [step]
-            return with_change(change)
-
-        self.assertEqual(recipe_errors(signed_recipe(2)), [])
-        self.assertTrue(recipe_errors(signed_recipe(1)), "Schema 1 can't use a signer")
-        self.assertTrue(recipe_errors(signed_recipe(1, step={"download": {"url": url, "sha256": "0" * 64, "to": "cache/Setup.exe"}})),
-                        "or an installer that updates")
-        self.assertEqual(recipe_errors(signed_recipe(1, step={"download": {"url": url, "sha256": "0" * 64, "to": "cache/Setup.exe"}}, updates=False)), [])
-        both = {"download": {"url": url, "sha256": "0" * 64, "signer": "Example Publisher, Inc.", "to": "cache/Setup.exe"}}
-        for step in [both, {"download": {"url": url, "signer": " Padded", "to": "cache/Setup.exe"}}, {"download": {"url": url, "signer": "", "to": "cache/Setup.exe"}}]:
-            with self.subTest(step=step):
-                self.assertTrue(recipe_errors(signed_recipe(2, step=step)))
-        self.assertTrue(recipe_errors(with_change(lambda d: d.update({"schema": 4}))))
-
-    def test_a_checksum_and_a_signer_together_need_schema_3(self):
-        url = "https://downloads.example.com/SteamSetup.exe"
         page = "https://www.example.com/download"
-        both = {"download": {"url": url, "sha256": "0" * 64, "signer": "Example Publisher, Inc.", "to": "cache/Setup.exe"}}
-        page_both = {"user_download": {"id": "installer", "prompt": "Download it.", "page": page, "sha256": "0" * 64,
-                                       "signer": "Example Publisher, Inc.", "to": "cache/Setup.exe"}}
+        steps = [
+            {"download": {"url": url, "signer": "Example Publisher, Inc.", "to": "cache/Setup.exe"}},
+            {"download": {"url": url, "sha256": "0" * 64, "signer": "Example Publisher, Inc.", "to": "cache/Setup.exe"}},
+            {"user_download": {"id": "installer", "prompt": "Download it.", "page": page, "sha256": "0" * 64, "to": "cache/Setup.exe"}},
+        ]
 
-        def recipe(schema, step):
+        def recipe(step, installer=None):
             def change(d):
-                d["schema"] = schema
-                d["game"]["installer"] = {"url": url}
+                d["game"]["installer"] = installer if installer is not None else {"url": url, "updates": True}
                 d["install"] = [step]
             return with_change(change)
 
-        for step in [both, page_both]:
+        for step in steps:
             with self.subTest(step=step):
-                self.assertEqual(recipe_errors(recipe(3, step)), [])
-                self.assertTrue(recipe_errors(recipe(2, step)), "Distiller 1.1 reads schema 2 and refuses both")
-                self.assertTrue(recipe_errors(recipe(1, step)))
-        # Schema 3 still needs one of them.
+                self.assertEqual(recipe_errors(recipe(step)), [])
         neither = {"download": {"url": url, "to": "cache/Setup.exe"}}
-        self.assertTrue(recipe_errors(recipe(3, neither)))
-        self.assertEqual(recipe_errors(recipe(3, {"download": {"url": url, "sha256": "0" * 64, "to": "cache/Setup.exe"}})), [])
+        self.assertTrue(recipe_errors(recipe(neither)), "A download needs a checksum or a signer")
+        for bad in [{"signer": " Padded"}, {"signer": ""}, {"page": "http://www.example.com/download"}, {"to": "../Setup.exe"}]:
+            with self.subTest(bad=bad):
+                key = "user_download" if "page" in bad else "download"
+                step = {key: {**(steps[2] if key == "user_download" else steps[0])[key], **bad}}
+                self.assertTrue(recipe_errors(recipe(step)))
+        self.assertTrue(recipe_errors(recipe(steps[0], installer={})), "An installer needs a url or a page")
+        self.assertEqual(recipe_errors(recipe(steps[2], installer={"page": page})), [], "or only a page")
 
-    def test_installers_downloaded_from_their_page_need_schema_2(self):
-        page = "https://www.example.com/download"
-        step = {"user_download": {"id": "installer", "prompt": "Download the installer.", "page": page, "sha256": "0" * 64, "to": "cache/Setup.exe"}}
+    def test_only_schema_4_with_a_configuration_id(self):
+        for schema in [1, 2, 3, 5]:
+            with self.subTest(schema=schema):
+                self.assertTrue(recipe_errors(with_change(lambda d: d.update({"schema": schema}))))
+        for good in [D3DMETAL, D3DMETAL + "-2", "example-dx11-game-84d4d597abcd", "a1-0123abcd-17"]:
+            with self.subTest(id=good):
+                self.assertEqual(recipe_errors(with_change(lambda d: d.update({"id": good}))), [])
+        for bad in ["d3dmetal", "example-dx11-game-84D4D597", "example-dx11-game-84d4d5", "example-dx11-game-84d4d597-0", "example-dx11-game-84d4d597-01"]:
+            with self.subTest(id=bad):
+                self.assertTrue(recipe_errors(with_change(lambda d: d.update({"id": bad}))))
 
-        def page_recipe(schema, step=step, installer=None):
-            def change(d):
-                d["schema"] = schema
-                d["game"]["installer"] = installer if installer is not None else {"page": page}
-                d["install"] = [step, {"run_windows": {"path": "cache/Setup.exe"}}]
-            return with_change(change)
-
-        self.assertEqual(recipe_errors(page_recipe(2)), [])
-        self.assertTrue(recipe_errors(page_recipe(1)), "Schema 1 can't download from a page")
-        self.assertTrue(recipe_errors(page_recipe(1, step={"winetricks": ["xact"]})), "or have an installer with only a page")
-        self.assertTrue(recipe_errors(page_recipe(2, installer={})), "An installer needs a url or a page")
-        self.assertTrue(recipe_errors(page_recipe(2, installer={"page": "http://www.example.com/download"})))
-        signed = {"user_download": {**step["user_download"], "signer": "Example Publisher, Inc."}}
-        del signed["user_download"]["sha256"]
-        self.assertEqual(recipe_errors(page_recipe(2, step=signed)), [])
-        for bad in [
-            {**step["user_download"], "signer": "Example Publisher, Inc."},          # both
-            {k: v for k, v in step["user_download"].items() if k != "sha256"},     # neither
-            {**step["user_download"], "page": "http://www.example.com/download"},
-            {**step["user_download"], "page": "file:///Users/someone/Setup.exe"},
-            {**step["user_download"], "to": "../Setup.exe"},
-            {**step["user_download"], "id": "Not A Slug"},
-        ]:
-            with self.subTest(step=bad):
-                self.assertTrue(recipe_errors(page_recipe(2, step={"user_download": bad})))
+    def test_targets_and_graphics_versions(self):
+        for target in [{"max_memory_gb": 8}, {"min_memory_gb": 64, "chip_tier": ["Max", "Ultra"]}, {"chip_tier": "Pro", "min_gpu_cores": 16}]:
+            with self.subTest(target=target):
+                self.assertEqual(recipe_errors(with_change(lambda d: d.update({"target": target}))), [])
+        for target in [{}, {"memory_gb": 8}, {"chip_tier": "Mega"}, {"max_memory_gb": "8"}]:
+            with self.subTest(target=target):
+                self.assertTrue(recipe_errors(with_change(lambda d: d.update({"target": target}))))
+        self.assertEqual(recipe_errors(with_change(lambda d: d["stack"].update({"graphics_version": "4.0b3"}))), [])
+        self.assertTrue(recipe_errors(with_change(lambda d: d["stack"].update({"graphics_version": "latest"}))))
 
     def test_rejects_shell_steps_and_unknown_verbs(self):
         self.assertTrue(recipe_errors(with_change(lambda d: d["install"].append({"shell": "rm -rf ~"}))))
@@ -170,13 +146,16 @@ class UserFolderTests(unittest.TestCase):
 class ContributionScopeTests(unittest.TestCase):
     def test_allows_recipes_and_reports(self):
         errors, notices = check_pr.problems([
-            ("A", "recipes/my-game/d3dmetal.yaml"),
-            ("A", "reports/my-game/d3dmetal/octocat-20261106.yaml"),
+            ("A", "recipes/my-game/my-game-0123abcd.yaml"),
+            ("A", "recipes/my-game/my-game-0123abcd-2.yaml"),
+            ("A", "reports/my-game/my-game-0123abcd/octocat-20261106.yaml"),
+            ("A", "media/my-game/my-game-0123abcd/1.jpg"),
         ])
-        self.assertEqual((errors, notices), ([], []))
+        self.assertEqual(errors, [])
+        self.assertEqual(len(notices), 1, "Only the screenshot gets a reminder to look at it")
 
     def test_flags_edits_to_existing_recipes(self):
-        errors, notices = check_pr.problems([("M", "recipes/my-game/d3dmetal.yaml")])
+        errors, notices = check_pr.problems([("M", "recipes/my-game/my-game-0123abcd.yaml")])
         self.assertEqual(errors, [])
         self.assertEqual(len(notices), 1)
 
@@ -186,7 +165,8 @@ class ContributionScopeTests(unittest.TestCase):
             ("M", "schema/recipe.schema.json"),
             ("A", "recipes/my-game/run.sh"),
             ("A", "recipes/../scripts/x.yaml"),
-            ("D", "recipes/my-game/d3dmetal.yaml"),
+            ("D", "recipes/my-game/my-game-0123abcd.yaml"),
+            ("A", "recipes/my-game/d3dmetal.yaml"),
         ]:
             with self.subTest(change=change):
                 errors, _ = check_pr.problems([change])
@@ -403,6 +383,53 @@ class UpdateComponentsTests(unittest.TestCase):
         self.assertNotIn("published", data["versions"][1])
 
 
+class ConfigurationIDTests(unittest.TestCase):
+    def test_vectors_match_the_code(self):
+        """configuration-id-vectors.json, which the app's tests read, must be current."""
+        vectors = json.loads(config.VECTORS.read_text())
+        self.assertEqual(vectors["seed_version"], config.SEED_VERSION)
+        self.assertEqual([case["recipe"] for case in vectors["cases"]], config.vector_cases())
+        for case in vectors["cases"]:
+            self.assertEqual(case["seed"], config.seed(case["recipe"]))
+            self.assertEqual(case["id"], config.configuration_id(case["recipe"]))
+            self.assertEqual(case["long_id"], config.configuration_id(case["recipe"], config.LONG))
+
+    def test_same_configuration_same_id(self):
+        a = {"game": {"slug": "g1"}, "stack": {"runner": {"family": "winehq", "min_version": "10.0"}, "graphics": "dxvk"},
+             "prefix": {"winetricks": ["vcrun2022", "corefonts"]}, "launch": {"exe": "C:\\a.exe"}, "env": {"DXVK_HUD": "1"}}
+        b = {"game": {"slug": "g1"}, "stack": {"runner": {"family": "winehq", "min_version": "11.0"}, "graphics": "dxvk"},
+             "install": [{"winetricks": ["CoreFonts"]}, {"winetricks": ["vcrun2022", "corefonts"]}], "launch": {"exe": "C:\\b.exe"}}
+        self.assertEqual(config.configuration_id(a), config.configuration_id(b),
+                         "Order, case, repeats, min_version, launch and env don't change the configuration")
+        for change in [
+            lambda r: r["stack"]["runner"].update({"source": "wine-devel"}),
+            lambda r: r["stack"]["runner"].update({"version": "11.21"}),
+            lambda r: r["stack"].update({"graphics": "dxmt"}),
+            lambda r: r["stack"].update({"graphics_version": "1.10.3"}),
+            lambda r: r["prefix"]["winetricks"].append("xact"),
+            lambda r: r.update({"target": {"max_memory_gb": 8}}),
+            lambda r: r["game"].update({"slug": "g2"}),
+        ]:
+            changed = copy.deepcopy(a)
+            change(changed)
+            with self.subTest(changed=changed):
+                self.assertNotEqual(config.configuration_id(changed), config.configuration_id(a))
+
+    def test_ids_parse(self):
+        self.assertEqual(config.parse("portal-2-0123abcd", "portal-2"), ("0123abcd", 1))
+        self.assertEqual(config.parse("portal-2-0123abcd-12", "portal-2"), ("0123abcd", 12))
+        self.assertEqual(config.parse("portal-2-0123abcd4567", "portal-2"), ("0123abcd4567", 1))
+        self.assertEqual(config.base("portal-2-0123abcd-2", "portal-2"), "portal-2-0123abcd")
+        for bad in ["portal-2-0123abc", "portal-0123abcd", "portal-2-0123abcd-1", "portal-2-0123abcd-x", "portal-2-0123abcd0"]:
+            with self.subTest(bad=bad):
+                self.assertIsNone(config.parse(bad, "portal-2"))
+
+    def test_ranked_needs_reports(self):
+        self.assertEqual(scoring.ranked([100.0]), 62.5, "One perfect report is pulled well toward 50")
+        self.assertGreater(scoring.ranked([80.0] * 300), scoring.ranked([100.0]), "Hundreds of good reports outrank one perfect one")
+        self.assertIsNone(scoring.ranked([]))
+
+
 class IndexTests(unittest.TestCase):
     def test_hardware_key_matches_app_format(self):
         hardware = {"chip_family": "M3", "chip_tier": "Pro", "gpu_cores": 18, "memory_gb": 18, "macos": "27.1"}
@@ -450,9 +477,9 @@ class GameFileTests(unittest.TestCase):
             (self.root / folder).mkdir(parents=True, exist_ok=True)
         for name in ["recipe.schema.json", "report.schema.json", "game.schema.json"]:
             (self.root / "schema" / name).write_text((ROOT / "schema" / name).read_text())
-        self.recipe = yaml.safe_load((ROOT / "recipes/example-legacy-dx9-game/wined3d.yaml").read_text())
+        self.recipe = yaml.safe_load((ROOT / f"recipes/example-legacy-dx9-game/{WINED3D}.yaml").read_text())
         self.recipe["game"] = {"title": "Real Game", "slug": "real-game", "installer": {"url": "https://cdn.example.com/RealGameSetup.exe"}}
-        self.recipe["id"] = "wined3d"
+        self.recipe["id"] = config.configuration_id(self.recipe)
         self.recipe.pop("forked_from", None)
         self.game = {"schema": 1, "slug": "real-game", "title": "Real Game", "genres": ["rpg"],
                      "description": "  A game.\n", "installer": {"url": "https://cdn.example.com/RealGameSetup.exe"}}
@@ -461,7 +488,7 @@ class GameFileTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def write(self):
-        (self.root / "recipes/real-game/wined3d.yaml").write_text(yaml.safe_dump(self.recipe))
+        (self.root / f"recipes/real-game/{self.recipe['id']}.yaml").write_text(yaml.safe_dump(self.recipe))
         if self.game is not None:
             (self.root / "games/real-game.yaml").write_text(yaml.safe_dump(self.game))
 
@@ -477,7 +504,7 @@ class GameFileTests(unittest.TestCase):
         self.assertEqual(errors, [])
         with mock.patch.object(build_index, "ROOT", self.root):
             index, details = build_index.build_index(games, recipes, reports, "https://github.com/nullfx/distiller-recipes")
-        self.assertEqual(index["schema"], 3)
+        self.assertEqual(index["schema"], 4)
         entry = index["games"][0]
         self.assertEqual(entry["description"], "A game.")
         self.assertEqual(entry["genres"], ["rpg"])
@@ -486,8 +513,84 @@ class GameFileTests(unittest.TestCase):
         self.assertEqual(entry["summary"]["reports"], 0)
         self.assertIn("recipes", entry, "The app still reads recipes from index.json")
         detail = details["real-game"]
-        self.assertEqual(detail["recipes"][0]["recipe"]["id"], "wined3d")
+        self.assertEqual(detail["recipes"][0]["recipe"]["id"], self.recipe["id"])
         self.assertEqual(detail["recipes"][0]["reports"], [])
+
+    def write_variant(self, recipe):
+        (self.root / f"recipes/real-game/{recipe['id']}.yaml").write_text(yaml.safe_dump(recipe))
+
+    def test_ids_must_be_the_configurations(self):
+        self.recipe["id"] = "wined3d"
+        errors, _ = self.collect()
+        self.assertTrue(any("its ID is" in e and config.configuration_id(self.recipe) in e for e in errors), errors)
+        self.recipe["id"] = "real-game-00000000"
+        errors, _ = self.collect()
+        self.assertTrue(any("doesn't match the configuration it describes" in e for e in errors), errors)
+
+    def test_variants_sit_beside_their_configuration(self):
+        base = self.recipe["id"]
+        variant = copy.deepcopy(self.recipe)
+        variant["id"] = f"{base}-2"
+        variant["launch"]["args"] = ["-fullscreen"]
+        self.write_variant(variant)
+        errors, (_, recipes, _) = self.collect()
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(rid for _, rid in recipes), [base, f"{base}-2"])
+        with mock.patch.object(build_index, "ROOT", self.root):
+            index, _ = build_index.build_index(*self.collect()[1], "https://github.com/x/y")
+        entries = index["games"][0]["recipes"]
+        self.assertEqual([(e["configuration"], e["variant"]) for e in entries], [(base, 1), (base, 2)])
+        self.assertTrue(all(len(e["revision"]) == 12 for e in entries))
+
+    def test_a_variant_needs_its_configuration_and_different_settings(self):
+        base = self.recipe["id"]
+        same = copy.deepcopy(self.recipe)
+        same["id"] = f"{base}-2"
+        same["name"] = "Only the name differs"
+        self.write_variant(same)
+        errors, _ = self.collect()
+        self.assertTrue(any("has the same settings as" in e for e in errors), errors)
+        (self.root / f"recipes/real-game/{base}-2.yaml").unlink()
+        orphan = copy.deepcopy(self.recipe)
+        orphan["id"] = f"{base}-3"
+        orphan["launch"]["args"] = ["-x"]
+        self.write_variant(orphan)
+        (self.root / f"recipes/real-game/{base}.yaml").unlink()
+        self.recipe["id"] = f"{base}-3"
+        self.recipe["launch"]["args"] = ["-x"]
+        errors, _ = self.collect()
+        self.assertTrue(any("variant 3 of" in e and "isn't here" in e for e in errors), errors)
+
+    def test_twelve_characters_only_after_a_collision(self):
+        long_id = config.configuration_id(self.recipe, config.LONG)
+        self.recipe["id"] = long_id
+        errors, _ = self.collect()
+        self.assertTrue(any("use the 8-character ID" in e for e in errors), errors)
+        # Another configuration whose hash starts with the same 8 characters: then 12 is right.
+        other = copy.deepcopy(self.recipe)
+        other["stack"]["graphics"] = "dxvk"
+        real = config.digest
+        fake = {config.seed(self.recipe): real(self.recipe), config.seed(other): real(self.recipe)[:8] + "f" * 56}
+        with mock.patch.object(config, "digest", lambda r: fake.get(config.seed(r)) or real(r)):
+            other["id"] = config.configuration_id(other, config.LONG)
+            self.write_variant(other)
+            errors, _ = self.collect()
+        self.assertEqual(errors, [])
+
+    def test_reports_from_an_older_revision(self):
+        report_dir = self.root / f"reports/real-game/{self.recipe['id']}"
+        report_dir.mkdir(parents=True)
+        report = {"schema": 3, "game": "real-game", "recipe": self.recipe["id"], "stars": 4, "crashed": False,
+                  "hardware": {"chip": "Apple M2", "chip_family": "M2", "chip_tier": "Base", "memory_gb": 16, "macos": "27.1", "rosetta": True},
+                  "date": "2026-12-01"}
+        (report_dir / "newer.yaml").write_text(yaml.safe_dump(report))
+        (report_dir / "older.yaml").write_text(yaml.safe_dump({**report, "revision": "000000000000", "date": "2026-11-01"}))
+        errors, triple = self.collect()
+        self.assertEqual(errors, [])
+        with mock.patch.object(build_index, "ROOT", self.root):
+            index, details = build_index.build_index(*triple, "https://github.com/x/y")
+        self.assertEqual([r["current"] for r in details["real-game"]["recipes"][0]["reports"]], [True, False])
+        self.assertEqual(index["games"][0]["recipes"][0]["summary"]["reports"], 2, "Older revisions still count")
 
     def test_installer_may_name_its_download_page(self):
         page = "https://www.example.com/download"
@@ -505,7 +608,6 @@ class GameFileTests(unittest.TestCase):
 
     def test_installer_with_only_a_page_stays_out_of_older_apps_way(self):
         page = "https://www.example.com/download"
-        self.recipe["schema"] = 2
         self.recipe["game"]["installer"] = {"page": page}
         self.recipe["install"] = [{"user_download": {"id": "installer", "prompt": "Download it.", "page": page, "sha256": "0" * 64, "to": "cache/Setup.exe"}},
                                   {"run_windows": {"path": "cache/Setup.exe"}}]
@@ -522,7 +624,6 @@ class GameFileTests(unittest.TestCase):
 
     def test_user_downloads_only_from_the_games_download_page(self):
         page = "https://www.example.com/download"
-        self.recipe["schema"] = 2
         self.recipe["game"]["installer"] = {"page": "https://mirror.example.com/files"}
         self.recipe["install"] = [{"user_download": {"id": "installer", "prompt": "Download it.", "page": "https://mirror.example.com/files", "sha256": "0" * 64, "to": "cache/Setup.exe"}}]
         self.game["installer"] = {"page": page}
@@ -631,7 +732,7 @@ class MediaTests(unittest.TestCase):
         })
         self.assertEqual(errors, [])
         self.assertEqual(media["real-game"], {"icon": "media/real-game/icon.png", "screenshots": {"dxvk": ["media/real-game/dxvk/1.jpg", "media/real-game/dxvk/2.jpg"]}})
-        recipes = {("real-game", "dxvk"): (ROOT / "recipes/example-dx11-game/d3dmetal.yaml", BASE)}
+        recipes = {("real-game", "dxvk"): (ROOT / f"recipes/example-dx11-game/{D3DMETAL}.yaml", BASE)}
         with mock.patch.object(build_index, "ROOT", ROOT):
             index, _ = build_index.build_index(self.games, recipes, {}, "https://github.com/x/y", media)
         self.assertEqual(index["games"][0]["icon"], "media/real-game/icon.png")
@@ -660,11 +761,11 @@ class MediaTests(unittest.TestCase):
                 self.assertTrue(errors)
 
     def test_forks_may_add_pictures(self):
-        errors, notices = check_pr.problems([("A", "media/real-game/icon.png"), ("A", "media/real-game/dxvk/1.jpg"), ("D", "media/real-game/dxvk/3.jpg")])
+        errors, notices = check_pr.problems([("A", "media/real-game/icon.png"), ("A", "media/real-game/real-game-0123abcd/1.jpg"), ("D", "media/real-game/real-game-0123abcd/3.jpg")])
         self.assertEqual(errors, [])
         self.assertEqual(len(notices), 2, "Screenshots get a reminder to look at them; removals are noted")
         for change in [("A", "media/real-game/icon.gif"), ("A", "media/real-game/banner.png"), ("D", "media/real-game/icon.png"),
-                       ("A", "media/real-game/dxvk.jpg"), ("A", "media/real-game/dxvk/4.jpg")]:
+                       ("A", "media/real-game/dxvk.jpg"), ("A", "media/real-game/real-game-0123abcd/4.jpg"), ("A", "media/real-game/dxvk/1.jpg")]:
             with self.subTest(change=change):
                 self.assertTrue(check_pr.problems([change])[0])
 
@@ -672,7 +773,7 @@ class MediaTests(unittest.TestCase):
 class IssueConversionTests(unittest.TestCase):
     BODY = "\n\n".join([
         "### Game slug\n\nexample-dx11-game",
-        "### Recipe ID\n\nd3dmetal",
+        f"### Recipe ID\n\n{D3DMETAL}",
         "### Rating\n\n4",
         "### Crashed\n\nNo",
         "### Chip\n\nApple M4",
@@ -706,7 +807,7 @@ class IssueConversionTests(unittest.TestCase):
 
     def test_reads_distillers_yaml_block(self):
         report = {
-            "schema": 2, "game": "example-dx11-game", "recipe": "d3dmetal", "stars": 5, "crashed": False,
+            "schema": 3, "game": "example-dx11-game", "recipe": D3DMETAL, "stars": 5, "crashed": False,
             "hardware": {"chip": "Apple M4", "chip_family": "M4", "chip_tier": "Base", "memory_gb": 16, "macos": "27.1", "rosetta": True},
             "measured": {"seconds": 300, "fps_avg": 61.2, "fps_1pct_low": 44.0, "histogram": [0, 5, 90, 5, 0, 0, 0, 0]},
             "date": "1999-01-01", "issue": 1, "owner": "someone",
@@ -732,7 +833,7 @@ class IssueConversionTests(unittest.TestCase):
             event.write_text(json.dumps({"issue": {"number": 9999, "body": self.BODY, "created_at": "2026-11-05T00:00:00Z"}}))
             sys.argv = ["issue_to_report.py", "--event", str(event)]
             os.environ.pop("GITHUB_OUTPUT", None)
-            target = ROOT / "reports/example-dx11-game/d3dmetal/issue-9999.yaml"
+            target = ROOT / f"reports/example-dx11-game/{D3DMETAL}/issue-9999.yaml"
             try:
                 self.assertEqual(issue_to_report.main(), 0)
                 self.assertTrue(target.exists())

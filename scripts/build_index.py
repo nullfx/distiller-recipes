@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import shutil
@@ -30,10 +31,11 @@ from collections import defaultdict
 from pathlib import Path
 
 import components as components_rules
+import configuration_id as config
 import scoring
 from common import ROOT, SLUG, hardware_key, load_yaml, schema_errors, validator
 
-INDEX_SCHEMA = 3
+INDEX_SCHEMA = 4
 # Catalogue fields copied from games/<slug>.yaml into index.json.
 GAME_FIELDS = ["publisher", "developer", "release_year", "genres", "description", "website", "stores", "installer"]
 
@@ -161,6 +163,11 @@ def collect(errors: list[str]):
         found = schema_errors(recipe_validator, data, label)
         errors.extend(found)
         if found:
+            if any(error.startswith(f"{label}: id:") for error in found):
+                try:
+                    errors.append(f"{label}: its ID is {config.configuration_id(data)!r} (Distiller makes it; or run scripts/configuration_id.py on the file)")
+                except (KeyError, TypeError):
+                    pass
             continue
         slug, recipe_id = path.parent.name, path.stem
         if data["game"]["slug"] != slug:
@@ -184,7 +191,13 @@ def collect(errors: list[str]):
                 page = (step.get("user_download") or {}).get("page")
                 if page and page != game_installer.get("page"):
                     errors.append(f"{label}: user_download from {page}, which isn't the game's official download page (installer.page in games/{slug}.yaml)")
+        id_error = configuration_error(slug, recipe_id, data)
+        if id_error:
+            errors.append(f"{label}: {id_error}")
+            continue
         recipes[(slug, recipe_id)] = (path, data)
+
+    check_configurations(recipes, errors)
 
     for (slug, recipe_id), (path, data) in recipes.items():
         parent = data.get("forked_from")
@@ -215,6 +228,51 @@ def collect(errors: list[str]):
         errors.append(f"games/{slug}.yaml: the game has no recipes yet; add it together with its first recipe")
 
     return games, recipes, reports
+
+
+def configuration_error(slug: str, recipe_id: str, data: dict) -> str | None:
+    """Why a recipe's ID isn't the one its configuration makes, if it isn't."""
+    parsed = config.parse(recipe_id, slug)
+    expected = config.configuration_id(data)
+    if parsed is None:
+        return f"id {recipe_id!r} isn't a configuration ID; this configuration's is {expected!r} (Distiller makes it; or run scripts/configuration_id.py on the file)"
+    found, _ = parsed
+    if not config.digest(data).startswith(found):
+        return (f"id {recipe_id!r} doesn't match the configuration it describes (Wine, graphics, winetricks, target); "
+                f"its ID is {expected!r}, plus -<n> if it's a variant")
+    return None
+
+
+def check_configurations(recipes, errors: list[str]) -> None:
+    """Across each game's recipes: a 12-character hash only where two different configurations
+    share the first 8; a variant (-2, -3…) only beside its configuration; and no two variants
+    with the same settings."""
+    by_game: dict[str, list[tuple[str, Path, dict]]] = defaultdict(list)
+    for (slug, recipe_id), (path, data) in recipes.items():
+        by_game[slug].append((recipe_id, path, data))
+    for slug, entries in by_game.items():
+        digests = {recipe_id: config.digest(data) for recipe_id, _, data in entries}
+        bases = {recipe_id: config.base(recipe_id, slug) for recipe_id, _, _ in entries}
+        for recipe_id, path, data in entries:
+            label = path.relative_to(ROOT)
+            found, variant = config.parse(recipe_id, slug)
+            digest = digests[recipe_id]
+            if len(found) == config.LONG and not any(d[:config.SHORT] == digest[:config.SHORT] and d != digest for d in digests.values()):
+                errors.append(f"{label}: use the 8-character ID {config.configuration_id(data)!r}; 12 characters are only for two configurations whose first 8 are the same")
+            if variant > 1 and bases[recipe_id] not in {rid for rid, b in bases.items() if rid == b}:
+                errors.append(f"{label}: variant {variant} of {bases[recipe_id]!r}, which isn't here; the first of a configuration has no -<n>")
+        seen: dict[tuple[str, str], str] = {}
+        for recipe_id, path, data in sorted(entries, key=lambda e: config.parse(e[0], slug)[1]):
+            key = (bases[recipe_id], config.settings(data))
+            if key in seen:
+                errors.append(f"{path.relative_to(ROOT)}: has the same settings as {seen[key]}; a variant must differ (otherwise report on that one)")
+            else:
+                seen[key] = recipe_id
+
+
+def revision(path: Path) -> str:
+    """The recipe file's revision: the first 12 hex of its SHA-256. Reports name the one they ran."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
 
 
 COMPONENT_KINDS = components_rules.KINDS
@@ -390,7 +448,12 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
     media = media or {}
     games: dict[str, dict] = {}
     details: dict[str, dict] = {}
-    for (slug, recipe_id), (path, data) in sorted(recipes.items()):
+    def order(item):
+        (slug, recipe_id), _ = item
+        parsed = config.parse(recipe_id, slug)
+        return (slug, config.base(recipe_id, slug) or recipe_id, parsed[1] if parsed else 0)
+
+    for (slug, recipe_id), (path, data) in sorted(recipes.items(), key=order):
         info = games_info[slug]
         game = games.get(slug)
         if game is None:
@@ -414,14 +477,25 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
         by_hardware: dict[str, list[dict]] = defaultdict(list)
         for report in recipe_reports:
             by_hardware[hardware_key(report["hardware"])].append(report)
+        stack, runner = data["stack"], data["stack"]["runner"]
+        parsed = config.parse(recipe_id, slug)
+        current = revision(path)
         entry = {
             "id": recipe_id,
+            "configuration": config.base(recipe_id, slug) or recipe_id,
+            "variant": parsed[1] if parsed else 1,
+            "revision": current,
             "path": str(path.relative_to(ROOT)).replace("\\", "/"),
-            "graphics": data["stack"]["graphics"],
-            "runner_family": data["stack"]["runner"]["family"],
+            "graphics": stack["graphics"],
+            "runner_family": runner["family"],
+            "winetricks": config.winetricks(data),
             "summary": summarize(recipe_reports),
             "by_hardware": {key: summarize(items) for key, items in sorted(by_hardware.items())},
         }
+        for key, value in [("runner_source", runner.get("source")), ("runner_version", runner.get("version")),
+                           ("graphics_version", stack.get("graphics_version")), ("target", data.get("target"))]:
+            if value is not None:
+                entry[key] = value
         if "name" in data:
             entry["name"] = data["name"]
         if "forked_from" in data:
@@ -434,7 +508,8 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
         details[slug]["recipes"].append({
             **entry,
             "recipe": data,
-            "reports": [{**report, "hardware_key": hardware_key(report["hardware"]), "score": scoring.report_score(report)}
+            "reports": [{**report, "hardware_key": hardware_key(report["hardware"]), "score": scoring.report_score(report),
+                         "current": report.get("revision", current) == current}
                         for report in newest_first],
         })
 
