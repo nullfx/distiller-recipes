@@ -1,0 +1,14 @@
+# Team Fortress 2: team-fortress-2-096571ce. Submitted from Distiller.
+schema: 5
+id: team-fortress-2-096571ce
+authors:
+- nullfx
+game:
+  title: Team Fortress 2
+  slug: team-fortress-2
+stages:
+- uses: steam/steam-786f8718
+  with:
+    id: '440'
+launch:
+  program: tf.exe
