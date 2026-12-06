@@ -1,0 +1,13 @@
+# Portal 2. Added from Distiller.
+schema: 1
+slug: portal-2
+title: Portal 2
+publisher: Valve
+developer: Valve
+genres:
+- puzzle
+- shooter
+description: The "Perpetual Testing Initiative" has been expanded to allow you to
+  design co-op puzzles for you and your friends!
+website: https://store.steampowered.com/app/620/Portal_2/
+release_year: 2011
