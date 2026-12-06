@@ -86,6 +86,7 @@
       "description": "A bottle stage: how the launcher installs and starts one of its games. A recipe gives the game's ID in the launcher as `with: { id: … }`; {id} in these arguments is replaced by it.",
       "properties": {
         "id": { "type": "string", "maxLength": 200, "description": "A regular expression the launcher's game IDs match, such as ^[0-9]+$ for Steam app IDs." },
+        "program": { "$ref": "recipe.schema.json#/$defs/bottle_path", "description": "The program that installs and starts games, when it isn't the launcher's own (launch.exe): Battle.net starts games through Battle.net.exe." },
         "install": { "$ref": "#/$defs/id_args", "description": "Arguments to the launcher's program that ask it to install a game, such as steam://install/{id}." },
         "launch": { "$ref": "#/$defs/id_args", "description": "Arguments to the launcher's program that start a game, such as -applaunch {id}. The recipe's own launch arguments follow." }
       }
