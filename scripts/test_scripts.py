@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -158,6 +159,19 @@ class ContributionScopeTests(unittest.TestCase):
         errors, notices = check_pr.problems([("M", "recipes/my-game/my-game-0123abcd.yaml")])
         self.assertEqual(errors, [])
         self.assertEqual(len(notices), 1)
+
+    def test_allows_stages_and_flags_bottle_stages(self):
+        kinds = {"stages/steam/steam-0123abcd.yaml": "bottle", "stages/larian/larian-0123abcd.yaml": "launch"}
+        errors, notices = check_pr.problems([("A", path) for path in kinds], kind_of=kinds.get)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(notices), 1)
+        self.assertIn("bottle stage", notices[0])
+        for bad in ["stages/steam/steam.yaml", "stages/steam/steam-0123abcd.yml", "stages/steam-0123abcd.yaml"]:
+            with self.subTest(bad=bad):
+                errors, _ = check_pr.problems([("A", bad)], kind_of=lambda _: None)
+                self.assertTrue(errors)
+        errors, _ = check_pr.problems([("D", "stages/steam/steam-0123abcd.yaml")], kind_of=kinds.get)
+        self.assertTrue(errors, "Forks can't delete stages")
 
     def test_rejects_everything_else(self):
         for change in [
@@ -387,12 +401,47 @@ class ConfigurationIDTests(unittest.TestCase):
     def test_vectors_match_the_code(self):
         """configuration-id-vectors.json, which the app's tests read, must be current."""
         vectors = json.loads(config.VECTORS.read_text())
-        self.assertEqual(vectors["seed_version"], config.SEED_VERSION)
-        self.assertEqual([case["recipe"] for case in vectors["cases"]], config.vector_cases())
+        self.assertEqual(vectors, json.loads(json.dumps(config.vector_document())), "Run python scripts/configuration_id.py --vectors")
+        self.assertTrue(any("stages" in case for case in vectors["cases"]))
         for case in vectors["cases"]:
-            self.assertEqual(case["seed"], config.seed(case["recipe"]))
-            self.assertEqual(case["id"], config.configuration_id(case["recipe"]))
-            self.assertEqual(case["long_id"], config.configuration_id(case["recipe"], config.LONG))
+            self.assertEqual(case["seed"], config.seed(case["recipe"], case.get("stages")))
+            self.assertEqual(case["id"], config.configuration_id(case["recipe"], stages=case.get("stages")))
+
+    def test_canonical_form(self):
+        self.assertEqual(config.canonical({"b": [1, True, None], "a": "x\"\\\n\u0001é/"}),
+                         '{"a":"x\\"\\\\\\n\\u0001é/","b":[1,true,null]}')
+        self.assertEqual(config.canonical({"é": 1, "z": 2, "B": 3}), '{"B":3,"z":2,"é":1}', "Keys sorted by code point")
+        with self.assertRaises(TypeError):
+            config.canonical({"a": 1.5})
+
+    def test_stage_ids_ignore_descriptions_only(self):
+        stage = config.stage_vector_cases()[0]
+        described = {**stage, "name": "Other", "notes": "n", "authors": ["a"], "id": "steam-00000000"}
+        self.assertEqual(config.stage_id(described), config.stage_id(stage))
+        changed = copy.deepcopy(stage)
+        changed["prefix"]["windows"] = "win11"
+        self.assertNotEqual(config.stage_id(changed), config.stage_id(stage))
+        self.assertTrue(config.stage_id(stage).startswith("steam-"))
+
+    def test_staged_configurations(self):
+        """A staged recipe's configuration comes from its bottle stage, plus the stages it uses;
+        recipes without stages keep their IDs."""
+        bottle, launch = config.stage_vector_cases()
+        stages = {f"steam/{config.stage_id(bottle)}": bottle, f"example-launcher/{config.stage_id(launch)}": launch}
+        refs = list(stages)
+        recipe = {"game": {"slug": "g1"}, "stages": [{"uses": refs[0], "with": {"id": "1"}}]}
+        base = config.configuration_id(recipe, stages=stages)
+        self.assertIn("wine=sikarugir", config.seed(recipe, stages))
+        self.assertEqual(config.configuration_id({**recipe, "stages": [{"uses": refs[0], "with": {"id": "2"}}]}, stages=stages), base,
+                         "The game's launcher ID and skip are settings, not the configuration")
+        self.assertNotEqual(config.configuration_id({**recipe, "stages": recipe["stages"] + [{"uses": refs[1]}]}, stages=stages), base)
+        other = copy.deepcopy(bottle)
+        other["stack"]["graphics"] = "dxvk"
+        other_ref = f"steam/{config.stage_id(other)}"
+        self.assertNotEqual(config.configuration_id({**recipe, "stages": [{"uses": other_ref, "with": {"id": "1"}}]}, stages={**stages, other_ref: other}), base,
+                            "The same game under another Steam setup is another configuration")
+        with self.assertRaises(KeyError):
+            config.seed(recipe)
 
     def test_same_configuration_same_id(self):
         a = {"game": {"slug": "g1"}, "stack": {"runner": {"family": "winehq", "min_version": "10.0"}, "graphics": "dxvk"},
@@ -475,7 +524,7 @@ class GameFileTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         for folder in ["schema", "games", "recipes/real-game", "reports"]:
             (self.root / folder).mkdir(parents=True, exist_ok=True)
-        for name in ["recipe.schema.json", "report.schema.json", "game.schema.json"]:
+        for name in ["recipe.schema.json", "report.schema.json", "game.schema.json", "stage.schema.json"]:
             (self.root / "schema" / name).write_text((ROOT / "schema" / name).read_text())
         self.recipe = yaml.safe_load((ROOT / f"recipes/example-legacy-dx9-game/{WINED3D}.yaml").read_text())
         self.recipe["game"] = {"title": "Real Game", "slug": "real-game", "installer": {"url": "https://cdn.example.com/RealGameSetup.exe"}}
@@ -571,7 +620,7 @@ class GameFileTests(unittest.TestCase):
         other["stack"]["graphics"] = "dxvk"
         real = config.digest
         fake = {config.seed(self.recipe): real(self.recipe), config.seed(other): real(self.recipe)[:8] + "f" * 56}
-        with mock.patch.object(config, "digest", lambda r: fake.get(config.seed(r)) or real(r)):
+        with mock.patch.object(config, "digest", lambda r, stages=None: fake.get(config.seed(r, stages)) or real(r, stages)):
             other["id"] = config.configuration_id(other, config.LONG)
             self.write_variant(other)
             errors, _ = self.collect()
@@ -842,6 +891,153 @@ class IssueConversionTests(unittest.TestCase):
                 self.assertEqual(errors, [])
             finally:
                 target.unlink(missing_ok=True)
+
+
+BOTTLE_STAGE = next(load_yaml(path) for path in ROOT.glob("stages/example-launcher/*.yaml"))
+LAUNCH_STAGE = next(load_yaml(path) for path in ROOT.glob("stages/example-game-launcher/*.yaml"))
+STAGED = next(load_yaml(path) for path in ROOT.glob("recipes/example-launcher-game/*.yaml"))
+
+
+def stage_errors(data) -> list:
+    return list(validator("stage.schema.json").iter_errors(data))
+
+
+class StageSchemaTests(unittest.TestCase):
+    """stages/: launchers that game recipes use by reference."""
+
+    def test_examples_are_valid(self):
+        self.assertEqual(stage_errors(BOTTLE_STAGE), [])
+        self.assertEqual(stage_errors(LAUNCH_STAGE), [])
+        self.assertEqual(recipe_errors(STAGED), [])
+
+    def test_a_bottle_stage_sets_up_the_bottle_and_says_how_to_start_games(self):
+        for key in ["installer", "stack", "launch", "games"]:
+            with self.subTest(missing=key):
+                self.assertTrue(stage_errors({k: v for k, v in BOTTLE_STAGE.items() if k != key}))
+        self.assertTrue(stage_errors({**BOTTLE_STAGE, "skip_args": ["--x"]}), "skip_args are for launch stages")
+        self.assertTrue(stage_errors({**BOTTLE_STAGE, "games": {**BOTTLE_STAGE["games"], "launch": ["-launch"]}}),
+                        "Starting a game needs its {id}")
+
+    def test_a_launch_stage_adds_only_to_the_games_launch(self):
+        for key, value in [("stack", BOTTLE_STAGE["stack"]), ("prefix", {"windows": "win10"}), ("installer", BOTTLE_STAGE["installer"]),
+                           ("install", [{"winetricks": ["xact"]}]), ("games", BOTTLE_STAGE["games"])]:
+            with self.subTest(key=key):
+                self.assertTrue(stage_errors({**LAUNCH_STAGE, key: value}))
+        for program in ["C:\\Games\\x.exe", "/etc/x", "../x.exe", "a/../../x.exe", "~/x"]:
+            with self.subTest(program=program):
+                self.assertTrue(stage_errors({**LAUNCH_STAGE, "program": program}))
+
+    def test_stages_are_data_only(self):
+        self.assertTrue(stage_errors({**BOTTLE_STAGE, "env": {"DYLD_INSERT_LIBRARIES": "x"}}))
+        self.assertTrue(stage_errors({**BOTTLE_STAGE, "install": [{"shell": "rm -rf /"}]}))
+        self.assertTrue(stage_errors({**BOTTLE_STAGE, "installer": {"url": "http://example.com/x.exe"}}))
+
+    def test_a_staged_recipe_is_schema_5_with_no_bottle_settings(self):
+        self.assertTrue(recipe_errors({**STAGED, "schema": 4}))
+        for key, value in [("stack", BASE["stack"]), ("prefix", {"windows": "win10"}), ("install", [{"winetricks": ["xact"]}])]:
+            with self.subTest(key=key):
+                self.assertTrue(recipe_errors({**STAGED, key: value}))
+        self.assertTrue(recipe_errors({**STAGED, "launch": {"exe": "C:\\x.exe"}}), "The launcher starts the game")
+        self.assertTrue(recipe_errors({**STAGED, "game": {**STAGED["game"], "installer": {"url": "https://example.com/x.exe"}}}))
+        self.assertTrue(recipe_errors({**STAGED, "overlays": [{"when": {"memory_gb": "<16"}, "registry": [{"key": "HKCU\\X", "values": {}}]}]}))
+        self.assertEqual(recipe_errors({**STAGED, "overlays": [{"when": {"memory_gb": "<16"}, "env": {"DXMT_CONFIG": "x"}, "args": ["-low"]}]}), [])
+
+    def test_recipes_without_stages_stay_schema_4(self):
+        self.assertTrue(recipe_errors({**BASE, "schema": 5}), "So Distiller 1.2 still reads them")
+        self.assertTrue(recipe_errors(with_change(lambda d: d["launch"].update({"program": "x.exe"}))))
+        self.assertTrue(recipe_errors({k: v for k, v in BASE.items() if k != "stack"}))
+
+
+class StagedRecipeTests(unittest.TestCase):
+    """build_index.py on games their launchers install."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "schema").mkdir()
+        for name in ["recipe.schema.json", "report.schema.json", "game.schema.json", "stage.schema.json"]:
+            (self.root / "schema" / name).write_text((ROOT / "schema" / name).read_text())
+        self.bottle = copy.deepcopy(BOTTLE_STAGE)
+        self.launch = copy.deepcopy(LAUNCH_STAGE)
+        self.recipe = copy.deepcopy(STAGED)
+        self.game = load_yaml(ROOT / "games/example-launcher-game.yaml")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def ref(self, stage):
+        return f"{stage['launcher']['slug']}/{stage['id']}"
+
+    def collect(self, rehash=True):
+        for folder in ["games", "recipes", "stages", "reports"]:
+            shutil.rmtree(self.root / folder, ignore_errors=True)
+        if rehash:
+            for stage in (self.bottle, self.launch):
+                stage["id"] = config.stage_id(stage)
+            self.recipe["stages"][0]["uses"] = self.ref(self.bottle)
+            self.recipe["stages"][1]["uses"] = self.ref(self.launch)
+            stages = {self.ref(s): s for s in (self.bottle, self.launch)}
+            self.recipe["id"] = config.configuration_id(self.recipe, stages=stages)
+        for stage in (self.bottle, self.launch):
+            path = self.root / "stages" / f"{self.ref(stage)}.yaml"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(yaml.safe_dump(stage))
+        slug = self.recipe["game"]["slug"]
+        (self.root / "recipes" / slug).mkdir(parents=True)
+        (self.root / "recipes" / slug / f"{self.recipe['id']}.yaml").write_text(yaml.safe_dump(self.recipe))
+        (self.root / "games").mkdir()
+        (self.root / "games" / f"{slug}.yaml").write_text(yaml.safe_dump(self.game))
+        (self.root / "reports").mkdir()
+        errors: list[str] = []
+        with mock.patch.object(build_index, "ROOT", self.root), mock.patch("common.ROOT", self.root):
+            result = build_index.collect(errors)
+            stages = build_index.collect_stages([])
+        return errors, result, stages
+
+    def test_valid_chain_reaches_the_index(self):
+        errors, (games, recipes, reports), stages = self.collect()
+        self.assertEqual(errors, [])
+        with mock.patch.object(build_index, "ROOT", self.root):
+            index, details = build_index.build_index(games, recipes, reports, "https://github.com/nullfx/distiller-recipes", stages=stages)
+        entry = index["games"][0]["recipes"][0]
+        self.assertEqual(entry["graphics"], "d3dmetal", "Older apps read the bottle stage's graphics")
+        self.assertEqual([use["uses"] for use in entry["stages"]], [self.ref(self.bottle), self.ref(self.launch)])
+        self.assertEqual({stage["kind"] for stage in index["stages"]}, {"bottle", "launch"})
+        self.assertEqual(index["stages"][0]["games"], ["example-launcher-game"])
+        self.assertEqual(set(details["example-launcher-game"]["recipes"][0]["stage_files"]), {self.ref(self.bottle), self.ref(self.launch)})
+
+    def test_a_stage_id_is_its_content(self):
+        self.bottle["id"] = config.stage_id(self.bottle)
+        self.bottle["prefix"]["windows"] = "win11"
+        errors, _, _ = self.collect(rehash=False)
+        self.assertTrue(any("doesn't match the stage's content" in e for e in errors), errors)
+
+    def test_the_chain_must_hold_together(self):
+        cases = [
+            (lambda: self.recipe["stages"].reverse(), "the first stage defines the bottle"),
+            (lambda: self.recipe["stages"][0].update({"with": {"id": "not-a-number"}}), "isn't a Example Launcher game ID"),
+            (lambda: self.recipe["stages"][0].pop("with"), "give the game's Example Launcher ID"),
+            (lambda: self.launch.pop("skip_args"), "can't be skipped"),
+        ]
+        for change, message in cases:
+            with self.subTest(message=message):
+                self.setUp()
+                change()
+                if message == "the first stage defines the bottle":
+                    for stage in (self.bottle, self.launch):
+                        stage["id"] = config.stage_id(stage)
+                    self.recipe["stages"] = [{"uses": self.ref(self.launch), "with": {"skip": True}}, {"uses": self.ref(self.bottle), "with": {"id": "1"}}]
+                    errors, _, _ = self.collect(rehash=False)
+                else:
+                    errors, _, _ = self.collect()
+                self.assertTrue(any(message in e for e in errors), errors)
+
+    def test_a_missing_stage(self):
+        self.bottle["id"] = config.stage_id(self.bottle)
+        self.launch["id"] = config.stage_id(self.launch)
+        self.recipe["stages"][0]["uses"] = "example-launcher/example-launcher-00000000"
+        errors, _, _ = self.collect(rehash=False)
+        self.assertTrue(any("doesn't exist" in e for e in errors), errors)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parent.parent
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
@@ -30,9 +31,15 @@ def load_yaml(path: Path):
 
 
 def validator(name: str) -> Draft202012Validator:
-    schema = json.loads((ROOT / "schema" / name).read_text(encoding="utf-8"))
+    """A validator for schema/<name>, which may refer to the other schemas in the folder by
+    file name (stage.schema.json uses recipe.schema.json's definitions, and back)."""
+    schemas = {path.name: json.loads(path.read_text(encoding="utf-8")) for path in sorted((ROOT / "schema").glob("*.schema.json"))}
+    registry = Registry().with_resources(
+        (schema["$id"], Resource.from_contents(schema)) for schema in schemas.values() if "$id" in schema
+    )
+    schema = schemas[name]
     Draft202012Validator.check_schema(schema)
-    return Draft202012Validator(schema)
+    return Draft202012Validator(schema, registry=registry)
 
 
 def schema_errors(validator_: Draft202012Validator, data, label: str) -> list[str]:

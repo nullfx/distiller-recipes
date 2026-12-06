@@ -122,6 +122,197 @@
       "seed": "distiller-configuration 1\ngame=portal-2\nwine=crossover\nwine_version=\ngraphics=wined3d\ngraphics_version=\nwinetricks=\ntarget=min_memory_gb:32,chip_tier:Max\n",
       "id": "portal-2-5c75a5d7",
       "long_id": "portal-2-5c75a5d7c1b3"
+    },
+    {
+      "recipe": {
+        "game": {
+          "slug": "baldurs-gate-3"
+        },
+        "target": {
+          "min_memory_gb": 16
+        },
+        "stages": [
+          {
+            "uses": "steam/steam-69826f59",
+            "with": {
+              "id": "1086940"
+            }
+          },
+          {
+            "uses": "example-launcher/example-launcher-8b406cee",
+            "with": {
+              "skip": true
+            }
+          }
+        ]
+      },
+      "stages": {
+        "steam/steam-69826f59": {
+          "schema": 1,
+          "kind": "bottle",
+          "name": "Left out of the hash",
+          "launcher": {
+            "title": "Steam",
+            "slug": "steam",
+            "publisher": "Valve"
+          },
+          "installer": {
+            "url": "https://cdn.example.com/SteamSetup.exe",
+            "updates": true,
+            "args": [
+              "/S"
+            ]
+          },
+          "stack": {
+            "runner": {
+              "family": "sikarugir",
+              "source": "sikarugir",
+              "version": "10.0_8"
+            },
+            "graphics": "d3dmetal"
+          },
+          "prefix": {
+            "windows": "win10",
+            "winetricks": [
+              "vcrun2022",
+              "corefonts"
+            ],
+            "registry": [
+              {
+                "key": "HKCU\\Software\\Valve\\Steam",
+                "values": {
+                  "SkinV5": {
+                    "dword": 1
+                  },
+                  "Language": "english"
+                }
+              }
+            ]
+          },
+          "launch": {
+            "exe": "C:\\Program Files (x86)\\Steam\\steam.exe",
+            "args": [
+              "-nofriendsui"
+            ]
+          },
+          "games": {
+            "id": "^[0-9]+$",
+            "install": [
+              "steam://install/{id}"
+            ],
+            "launch": [
+              "-applaunch",
+              "{id}"
+            ]
+          }
+        },
+        "example-launcher/example-launcher-8b406cee": {
+          "schema": 1,
+          "kind": "launch",
+          "launcher": {
+            "title": "Café \"Launcher\"\tΩ",
+            "slug": "example-launcher"
+          },
+          "program": "Launcher/Launcher.exe",
+          "args": [],
+          "skip_args": [
+            "--skip-launcher"
+          ],
+          "env": {
+            "DXMT_CONFIG": "a\\b\nc\u0001"
+          }
+        }
+      },
+      "seed": "distiller-configuration 1\ngame=baldurs-gate-3\nwine=sikarugir\nwine_version=10.0_8\ngraphics=d3dmetal\ngraphics_version=\nwinetricks=corefonts,vcrun2022\ntarget=min_memory_gb:16\nstages=steam/steam-69826f59,example-launcher/example-launcher-8b406cee\n",
+      "id": "baldurs-gate-3-54d55047",
+      "long_id": "baldurs-gate-3-54d55047b7ef"
+    }
+  ],
+  "stages": [
+    {
+      "stage": {
+        "schema": 1,
+        "kind": "bottle",
+        "name": "Left out of the hash",
+        "launcher": {
+          "title": "Steam",
+          "slug": "steam",
+          "publisher": "Valve"
+        },
+        "installer": {
+          "url": "https://cdn.example.com/SteamSetup.exe",
+          "updates": true,
+          "args": [
+            "/S"
+          ]
+        },
+        "stack": {
+          "runner": {
+            "family": "sikarugir",
+            "source": "sikarugir",
+            "version": "10.0_8"
+          },
+          "graphics": "d3dmetal"
+        },
+        "prefix": {
+          "windows": "win10",
+          "winetricks": [
+            "vcrun2022",
+            "corefonts"
+          ],
+          "registry": [
+            {
+              "key": "HKCU\\Software\\Valve\\Steam",
+              "values": {
+                "SkinV5": {
+                  "dword": 1
+                },
+                "Language": "english"
+              }
+            }
+          ]
+        },
+        "launch": {
+          "exe": "C:\\Program Files (x86)\\Steam\\steam.exe",
+          "args": [
+            "-nofriendsui"
+          ]
+        },
+        "games": {
+          "id": "^[0-9]+$",
+          "install": [
+            "steam://install/{id}"
+          ],
+          "launch": [
+            "-applaunch",
+            "{id}"
+          ]
+        }
+      },
+      "canonical": "{\"games\":{\"id\":\"^[0-9]+$\",\"install\":[\"steam://install/{id}\"],\"launch\":[\"-applaunch\",\"{id}\"]},\"installer\":{\"args\":[\"/S\"],\"updates\":true,\"url\":\"https://cdn.example.com/SteamSetup.exe\"},\"kind\":\"bottle\",\"launch\":{\"args\":[\"-nofriendsui\"],\"exe\":\"C:\\\\Program Files (x86)\\\\Steam\\\\steam.exe\"},\"launcher\":{\"publisher\":\"Valve\",\"slug\":\"steam\",\"title\":\"Steam\"},\"prefix\":{\"registry\":[{\"key\":\"HKCU\\\\Software\\\\Valve\\\\Steam\",\"values\":{\"Language\":\"english\",\"SkinV5\":{\"dword\":1}}}],\"windows\":\"win10\",\"winetricks\":[\"vcrun2022\",\"corefonts\"]},\"schema\":1,\"stack\":{\"graphics\":\"d3dmetal\",\"runner\":{\"family\":\"sikarugir\",\"source\":\"sikarugir\",\"version\":\"10.0_8\"}}}",
+      "id": "steam-69826f59",
+      "long_id": "steam-69826f59ed25"
+    },
+    {
+      "stage": {
+        "schema": 1,
+        "kind": "launch",
+        "launcher": {
+          "title": "Café \"Launcher\"\tΩ",
+          "slug": "example-launcher"
+        },
+        "program": "Launcher/Launcher.exe",
+        "args": [],
+        "skip_args": [
+          "--skip-launcher"
+        ],
+        "env": {
+          "DXMT_CONFIG": "a\\b\nc\u0001"
+        }
+      },
+      "canonical": "{\"args\":[],\"env\":{\"DXMT_CONFIG\":\"a\\\\b\\nc\\u0001\"},\"kind\":\"launch\",\"launcher\":{\"slug\":\"example-launcher\",\"title\":\"Café \\\"Launcher\\\"\\tΩ\"},\"program\":\"Launcher/Launcher.exe\",\"schema\":1,\"skip_args\":[\"--skip-launcher\"]}",
+      "id": "example-launcher-8b406cee",
+      "long_id": "example-launcher-8b406cee1123"
     }
   ]
 }

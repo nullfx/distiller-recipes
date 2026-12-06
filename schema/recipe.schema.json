@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/nullfx/distiller-recipes/blob/main/schema/recipe.schema.json",
   "title": "Distiller recipe",
-  "description": "How to run one Windows game on macOS with Wine: one configuration of the game (a Wine distribution and version, a graphics layer and version, winetricks components and, optionally, the Macs it's built for). Its id is made from those (scripts/configuration_id.py), never typed. Recipes are data only: no step can run a command on the Mac itself.",
+  "description": "How to run one Windows game on macOS with Wine: one configuration of the game (a Wine distribution and version, a graphics layer and version, winetricks components and, optionally, the Macs it's built for). Its id is made from those (scripts/configuration_id.py), never typed. A game a launcher installs (schema 5) lists the launcher's stages (stages/) instead of a stack: the first defines the bottle, which it shares with the launcher's other games. Recipes are data only: no step can run a command on the Mac itself.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "id", "game", "stack"],
+  "required": ["schema", "id", "game"],
   "properties": {
-    "schema": { "const": 4, "description": "4: configuration IDs, target and stack.graphics_version, with everything earlier versions had (publisher signatures, downloads from a publisher's page, a sha256 and a signer together). Versions of Distiller that read only up to 3 refuse it rather than ignore its fields." },
+    "schema": { "enum": [4, 5], "description": "4: configuration IDs, target and stack.graphics_version, with everything earlier versions had (publisher signatures, downloads from a publisher's page, a sha256 and a signer together). 5: stages, for games a launcher installs; only recipes with stages use it, so versions of Distiller that read up to 4 still read every other recipe. Versions that read less refuse a recipe rather than ignore its fields." },
     "id": { "$ref": "#/$defs/configuration_id", "description": "<game slug>-<8 hex> (12 after a collision), plus -<n> for a variant: the game's slug and the hash of the configuration (scripts/configuration_id.py). Also the file name. Distiller makes it; build_index.py checks it." },
     "name": { "type": "string", "maxLength": 80, "description": "An optional short label, such as 'High settings'. Distiller also describes a configuration from its stack." },
     "forked_from": {
@@ -57,6 +57,29 @@
         }
       }
     },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "description": "Schema 5: the launcher stages this game runs through, outermost first, like GitHub Actions' uses:. The first is a bottle stage (Steam, Battle.net…): the game shares its bottle, Wine, graphics and Windows settings, so the recipe has no stack, prefix or install of its own. Later ones are launch stages (a launcher the game comes with). Part of the configuration ID.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["uses"],
+        "properties": {
+          "uses": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{8}([0-9a-f]{4})?$", "description": "<launcher slug>/<stage id>: stages/<launcher slug>/<stage id>.yaml." },
+          "with": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Za-z0-9._:-]+$", "description": "For a bottle stage: the game's ID in the launcher, such as a Steam app ID." },
+              "skip": { "type": "boolean", "description": "For a launch stage: start the game without this launcher (its skip_args)." }
+            }
+          }
+        }
+      }
+    },
     "stack": {
       "type": "object",
       "additionalProperties": false,
@@ -88,15 +111,38 @@
     "launch": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["exe"],
+      "minProperties": 1,
       "properties": {
         "exe": { "$ref": "#/$defs/bottle_path" },
+        "program": { "$ref": "stage.schema.json#/$defs/game_path", "description": "Schema 5: the game's own program, in the folder its launcher installed it to, so Distiller can tell when it's running (the launcher starts it)." },
         "args": { "$ref": "#/$defs/args" },
         "working_dir": { "$ref": "#/$defs/bottle_path" }
       }
     },
     "overlays": { "type": "array", "items": { "$ref": "#/$defs/overlay" }, "maxItems": 30 }
   },
+  "allOf": [
+    {
+      "if": { "required": ["stages"] },
+      "then": {
+        "description": "A staged recipe adds only what applies to its own game: launch options and environment. Everything that affects the bottle belongs to its bottle stage.",
+        "properties": {
+          "schema": { "const": 5 },
+          "game": { "properties": { "installer": false } },
+          "launch": { "not": { "anyOf": [{ "required": ["exe"] }, { "required": ["working_dir"] }] } },
+          "overlays": { "items": { "properties": { "stack": false, "registry": false, "winetricks": false, "append_winetricks": false, "dll_overrides": false } } }
+        },
+        "not": { "anyOf": [{ "required": ["stack"] }, { "required": ["prefix"] }, { "required": ["install"] }] }
+      },
+      "else": {
+        "required": ["stack"],
+        "properties": {
+          "schema": { "const": 4 },
+          "launch": { "required": ["exe"], "not": { "required": ["program"] } }
+        }
+      }
+    }
+  ],
   "$defs": {
     "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" },
     "configuration_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{8}([0-9a-f]{4})?(-[1-9][0-9]*)?$", "maxLength": 82 },

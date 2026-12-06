@@ -3,3 +3,6 @@
 # Sources are programs that run on players' Macs: always the owner's review.
 /components/ @nullfx
 /schema/component.schema.json @nullfx
+# Bottle stages set up a bottle many games share: always the owner's review.
+/stages/ @nullfx
+/schema/stage.schema.json @nullfx
