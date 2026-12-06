@@ -1,0 +1,17 @@
+schema: 3
+game: baldur-s-gate-3
+recipe: baldur-s-gate-3-89692db5
+stars: 5
+crashed: false
+hardware:
+  chip: Apple M3 Pro
+  chip_family: M3
+  chip_tier: Pro
+  gpu_cores: 18
+  memory_gb: 36
+  macos: 27.2.1
+  rosetta: true
+components:
+  wine: sikarugir@10.0_8
+  graphics: dxvk-macos@1.10.3-20230507-repack
+date: '2026-12-06'
