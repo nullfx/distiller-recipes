@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nullfx/distiller-recipes/blob/main/schema/stage.schema.json",
+  "title": "Distiller launcher stage",
+  "description": "One way to run a launcher, such as Steam, Battle.net or a game's own launcher, that game recipes use by reference (their `stages`, like a GitHub Actions `uses:`). A bottle stage defines a bottle: its Wine and graphics, its Windows settings and the launcher's public installer. Every game that uses it shares that bottle, so only the stage sets anything that affects the whole bottle. A launch stage runs inside a bottle defined by an earlier stage, such as a launcher a game comes with. A stage's id is made from its content (scripts/configuration_id.py, stage_id), never typed: a changed stage is a new stage. Stages are data only, like recipes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "kind", "launcher"],
+  "properties": {
+    "schema": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{8}([0-9a-f]{4})?$",
+      "maxLength": 76,
+      "description": "<launcher slug>-<8 hex> (12 after a collision): the hash of everything in the file except id, name, notes and authors. Also the file name. Distiller makes it; build_index.py checks it."
+    },
+    "kind": {
+      "enum": ["bottle", "launch"],
+      "description": "bottle: defines a bottle and the launcher installed in it (Steam, Battle.net). launch: runs inside an earlier stage's bottle (a launcher a game comes with, such as Larian's)."
+    },
+    "name": { "type": "string", "maxLength": 80, "description": "An optional short label, such as 'D3DMetal'. Not part of the ID." },
+    "authors": { "type": "array", "items": { "type": "string", "maxLength": 80 }, "maxItems": 20 },
+    "notes": { "type": "string", "maxLength": 2000 },
+    "launcher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "slug"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "slug": { "$ref": "recipe.schema.json#/$defs/slug" },
+        "publisher": { "type": "string", "maxLength": 120 },
+        "website": { "type": "string", "pattern": "^https://" }
+      }
+    },
+    "installer": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [{ "required": ["url"] }, { "required": ["page"] }],
+      "description": "A bottle stage's launcher: its publisher's official, publicly downloadable installer, as for a game.",
+      "properties": {
+        "url": { "type": "string", "pattern": "^https://[^/\\s]+/" },
+        "page": { "type": "string", "pattern": "^https://[^/\\s]+/" },
+        "updates": { "type": "boolean" },
+        "args": { "$ref": "recipe.schema.json#/$defs/args" }
+      }
+    },
+    "stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runner", "graphics"],
+      "properties": {
+        "runner": { "$ref": "recipe.schema.json#/$defs/runner" },
+        "graphics": { "$ref": "recipe.schema.json#/$defs/graphics" },
+        "graphics_version": { "type": "string", "pattern": "^[0-9][0-9A-Za-z._-]{0,39}$" },
+        "sync": { "$ref": "recipe.schema.json#/$defs/sync" }
+      }
+    },
+    "prefix": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "windows": { "enum": ["win11", "win10", "win81", "win8", "win7", "winxp"] },
+        "retina": { "type": "boolean" },
+        "winetricks": { "$ref": "recipe.schema.json#/$defs/verbs" },
+        "dll_overrides": { "$ref": "recipe.schema.json#/$defs/dll_overrides" },
+        "registry": { "type": "array", "items": { "$ref": "recipe.schema.json#/$defs/registry_edit" } }
+      }
+    },
+    "install": { "type": "array", "items": { "$ref": "recipe.schema.json#/$defs/step" }, "maxItems": 50 },
+    "env": { "$ref": "recipe.schema.json#/$defs/env" },
+    "launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exe"],
+      "description": "A bottle stage: how to start the launcher itself.",
+      "properties": {
+        "exe": { "$ref": "recipe.schema.json#/$defs/bottle_path" },
+        "args": { "$ref": "recipe.schema.json#/$defs/args" },
+        "working_dir": { "$ref": "recipe.schema.json#/$defs/bottle_path" }
+      }
+    },
+    "games": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "launch"],
+      "description": "A bottle stage: how the launcher installs and starts one of its games. A recipe gives the game's ID in the launcher as `with: { id: … }`; {id} in these arguments is replaced by it.",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200, "description": "A regular expression the launcher's game IDs match, such as ^[0-9]+$ for Steam app IDs." },
+        "program": { "$ref": "recipe.schema.json#/$defs/bottle_path", "description": "The program that installs and starts games, when it isn't the launcher's own (launch.exe): Battle.net starts games through Battle.net.exe." },
+        "install": { "$ref": "#/$defs/id_args", "description": "Arguments to the launcher's program that ask it to install a game, such as steam://install/{id}." },
+        "launch": { "$ref": "#/$defs/id_args", "description": "Arguments to the launcher's program that start a game, such as -applaunch {id}. The recipe's own launch arguments follow." }
+      }
+    },
+    "program": {
+      "$ref": "#/$defs/game_path",
+      "description": "A launch stage: the launcher's program, in the game's folder, so Distiller can tell it from the game."
+    },
+    "args": {
+      "$ref": "recipe.schema.json#/$defs/args",
+      "description": "A launch stage: arguments it adds to the game's launch."
+    },
+    "skip_args": {
+      "$ref": "recipe.schema.json#/$defs/args",
+      "description": "A launch stage: arguments that start the game without this launcher, used instead of args when a recipe says `with: { skip: true }`."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "bottle" } } },
+      "then": {
+        "required": ["installer", "stack", "launch", "games"],
+        "not": { "anyOf": [{ "required": ["program"] }, { "required": ["args"] }, { "required": ["skip_args"] }] }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "launch" } } },
+      "then": {
+        "required": ["program"],
+        "not": {
+          "anyOf": [
+            { "required": ["installer"] }, { "required": ["stack"] }, { "required": ["prefix"] },
+            { "required": ["install"] }, { "required": ["launch"] }, { "required": ["games"] }
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id_args": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 300 },
+      "minItems": 1,
+      "maxItems": 20,
+      "contains": { "pattern": "\\{id\\}" }
+    },
+    "game_path": {
+      "description": "A path inside the game's folder, with / or \\ between names; no drive, no '..'.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "allOf": [
+        { "not": { "pattern": "^([A-Za-z]:|[\\\\/]|~)" } },
+        { "not": { "pattern": "(^|[\\\\/])\\.\\.?([\\\\/]|$)" } }
+      ]
+    }
+  }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate every game, recipe and report, then write what the app and the website read.
+"""Validate every game, recipe, launcher stage and report, then write what the app and the website read.
 
     python scripts/build_index.py --check                  # validate only (CI on pull requests)
     python scripts/build_index.py --check --check-links    # also check official installer and website links
@@ -7,7 +7,8 @@
     python scripts/build_index.py --include-examples --out <tmp>/index.json   # the app's test fixture
 
 Output, next to --out:
-    index.json            the catalogue: every game with its details, recipes and rating summaries
+    index.json            the catalogue: every game with its details, recipes and rating summaries,
+                          and the launcher stages those recipes use
     games/<slug>.json     everything for one game: its recipes in full and every report, newest first
     examples.json         the example games (slugs starting "example-"), for the documentation
     media/<slug>/…        each listed game's icon and its recipes' screenshots, copied as they are
@@ -148,10 +149,92 @@ def collect_games(errors: list[str]) -> dict[str, dict]:
     return games
 
 
+def collect_stages(errors: list[str]) -> dict[str, tuple[Path, dict]]:
+    """stages/<launcher slug>/<stage id>.yaml, by "<launcher slug>/<stage id>"."""
+    stage_validator = validator("stage.schema.json")
+    stages: dict[str, tuple[Path, dict]] = {}
+    for path in sorted(ROOT.glob("stages/*/*")):
+        label = str(path.relative_to(ROOT))
+        if path.suffix != ".yaml":
+            errors.append(f"{label}: stage files must be named stages/<launcher-slug>/<stage-id>.yaml")
+            continue
+        data = load_yaml(path)
+        found = schema_errors(stage_validator, data, label)
+        errors.extend(found)
+        if found:
+            continue
+        slug = path.parent.name
+        if data["launcher"]["slug"] != slug:
+            errors.append(f"{label}: launcher.slug is {data['launcher']['slug']!r} but the folder is {slug!r}")
+            continue
+        if data["id"] != path.stem:
+            errors.append(f"{label}: id is {data['id']!r} but the file name is {path.stem!r}")
+            continue
+        expected = config.stage_id(data)
+        found_hash = data["id"][len(slug) + 1:] if data["id"].startswith(f"{slug}-") else ""
+        if not found_hash or not config.stage_digest(data).startswith(found_hash):
+            errors.append(f"{label}: id {data['id']!r} doesn't match the stage's content; its ID is {expected!r} "
+                          "(a changed stage is a new stage: Distiller makes the ID, or run scripts/configuration_id.py --stage on the file)")
+            continue
+        if data["kind"] == "bottle":
+            try:
+                re.compile(data["games"]["id"])
+            except re.error as error:
+                errors.append(f"{label}: games.id isn't a regular expression ({error})")
+                continue
+        stages[f"{slug}/{data['id']}"] = (path, data)
+    # 12 characters only where two of a launcher's stages share the first 8.
+    digests = {key: config.stage_digest(data) for key, (_, data) in stages.items()}
+    for key, (path, data) in stages.items():
+        if len(data["id"]) - len(data["launcher"]["slug"]) - 1 == config.LONG and not any(
+                other != key and other.split("/")[0] == key.split("/")[0] and d[:config.SHORT] == digests[key][:config.SHORT]
+                for other, d in digests.items()):
+            errors.append(f"{path.relative_to(ROOT)}: use the 8-character ID {config.stage_id(data)!r}; "
+                          "12 characters are only for two stages whose first 8 are the same")
+    return stages
+
+
+def stage_errors(data: dict, stages: dict[str, tuple[Path, dict]]) -> list[str]:
+    """What's wrong with a staged recipe's stages: each must exist; the first defines the
+    bottle and no other does; `with` gives a bottle stage the game's ID (matching the stage's
+    games.id) and a launch stage only `skip`, which it must support."""
+    problems = []
+    for position, use in enumerate(data.get("stages") or []):
+        ref, given = use["uses"], use.get("with") or {}
+        found = stages.get(ref)
+        if found is None:
+            problems.append(f"stages[{position}]: {ref} doesn't exist (add stages/{ref}.yaml in the same pull request)")
+            continue
+        stage = found[1]
+        if position == 0 and stage["kind"] != "bottle":
+            problems.append(f"stages[0]: {ref} is a launch stage; the first stage defines the bottle (Steam, Battle.net…)")
+        elif position > 0 and stage["kind"] == "bottle":
+            problems.append(f"stages[{position}]: {ref} defines a bottle; only the first stage can")
+        if stage["kind"] == "bottle":
+            if "skip" in given:
+                problems.append(f"stages[{position}]: skip is for launch stages")
+            if "id" not in given:
+                problems.append(f"stages[{position}]: give the game's {stage['launcher']['title']} ID as with: {{ id: … }}")
+            elif not re.search(stage["games"]["id"], given["id"]):
+                problems.append(f"stages[{position}]: {given['id']!r} isn't a {stage['launcher']['title']} game ID (it must match {stage['games']['id']})")
+        else:
+            if "id" in given:
+                problems.append(f"stages[{position}]: id is for the bottle stage")
+            if given.get("skip") and "skip_args" not in stage:
+                problems.append(f"stages[{position}]: {ref} can't be skipped (it has no skip_args)")
+    return problems
+
+
+def stages_by_ref(stages: dict[str, tuple[Path, dict]]) -> dict[str, dict]:
+    return {ref: data for ref, (_, data) in stages.items()}
+
+
 def collect(errors: list[str]):
     recipe_validator = validator("recipe.schema.json")
     report_validator = validator("report.schema.json")
     games = collect_games(errors)
+    stages = collect_stages(errors)
+    stage_data = stages_by_ref(stages)
 
     recipes: dict[tuple[str, str], tuple[Path, dict]] = {}
     for path in sorted(ROOT.glob("recipes/*/*")):
@@ -165,7 +248,7 @@ def collect(errors: list[str]):
         if found:
             if any(error.startswith(f"{label}: id:") for error in found):
                 try:
-                    errors.append(f"{label}: its ID is {config.configuration_id(data)!r} (Distiller makes it; or run scripts/configuration_id.py on the file)")
+                    errors.append(f"{label}: its ID is {config.configuration_id(data, stages=stage_data)!r} (Distiller makes it; or run scripts/configuration_id.py on the file)")
                 except (KeyError, TypeError):
                     pass
             continue
@@ -191,13 +274,17 @@ def collect(errors: list[str]):
                 page = (step.get("user_download") or {}).get("page")
                 if page and page != game_installer.get("page"):
                     errors.append(f"{label}: user_download from {page}, which isn't the game's official download page (installer.page in games/{slug}.yaml)")
-        id_error = configuration_error(slug, recipe_id, data)
+        problems = stage_errors(data, stages)
+        if problems:
+            errors.extend(f"{label}: {problem}" for problem in problems)
+            continue
+        id_error = configuration_error(slug, recipe_id, data, stage_data)
         if id_error:
             errors.append(f"{label}: {id_error}")
             continue
         recipes[(slug, recipe_id)] = (path, data)
 
-    check_configurations(recipes, errors)
+    check_configurations(recipes, errors, stage_data)
 
     for (slug, recipe_id), (path, data) in recipes.items():
         parent = data.get("forked_from")
@@ -230,20 +317,20 @@ def collect(errors: list[str]):
     return games, recipes, reports
 
 
-def configuration_error(slug: str, recipe_id: str, data: dict) -> str | None:
+def configuration_error(slug: str, recipe_id: str, data: dict, stages: dict[str, dict] | None = None) -> str | None:
     """Why a recipe's ID isn't the one its configuration makes, if it isn't."""
     parsed = config.parse(recipe_id, slug)
-    expected = config.configuration_id(data)
+    expected = config.configuration_id(data, stages=stages)
     if parsed is None:
         return f"id {recipe_id!r} isn't a configuration ID; this configuration's is {expected!r} (Distiller makes it; or run scripts/configuration_id.py on the file)"
     found, _ = parsed
-    if not config.digest(data).startswith(found):
-        return (f"id {recipe_id!r} doesn't match the configuration it describes (Wine, graphics, winetricks, target); "
+    if not config.digest(data, stages).startswith(found):
+        return (f"id {recipe_id!r} doesn't match the configuration it describes (Wine, graphics, winetricks, target, stages); "
                 f"its ID is {expected!r}, plus -<n> if it's a variant")
     return None
 
 
-def check_configurations(recipes, errors: list[str]) -> None:
+def check_configurations(recipes, errors: list[str], stages: dict[str, dict] | None = None) -> None:
     """Across each game's recipes: a 12-character hash only where two different configurations
     share the first 8; a variant (-2, -3…) only beside its configuration; and no two variants
     with the same settings."""
@@ -251,14 +338,14 @@ def check_configurations(recipes, errors: list[str]) -> None:
     for (slug, recipe_id), (path, data) in recipes.items():
         by_game[slug].append((recipe_id, path, data))
     for slug, entries in by_game.items():
-        digests = {recipe_id: config.digest(data) for recipe_id, _, data in entries}
+        digests = {recipe_id: config.digest(data, stages) for recipe_id, _, data in entries}
         bases = {recipe_id: config.base(recipe_id, slug) for recipe_id, _, _ in entries}
         for recipe_id, path, data in entries:
             label = path.relative_to(ROOT)
             found, variant = config.parse(recipe_id, slug)
             digest = digests[recipe_id]
             if len(found) == config.LONG and not any(d[:config.SHORT] == digest[:config.SHORT] and d != digest for d in digests.values()):
-                errors.append(f"{label}: use the 8-character ID {config.configuration_id(data)!r}; 12 characters are only for two configurations whose first 8 are the same")
+                errors.append(f"{label}: use the 8-character ID {config.configuration_id(data, stages=stages)!r}; 12 characters are only for two configurations whose first 8 are the same")
             if variant > 1 and bases[recipe_id] not in {rid for rid, b in bases.items() if rid == b}:
                 errors.append(f"{label}: variant {variant} of {bases[recipe_id]!r}, which isn't here; the first of a configuration has no -<n>")
         seen: dict[tuple[str, str], str] = {}
@@ -358,12 +445,15 @@ def family_source(components: dict[str, dict], family: str) -> str | None:
     return sources[0] if len(sources) == 1 else None
 
 
-def check_recipe_sources(recipes, components: dict[str, dict], errors: list[str]) -> None:
-    """A shared recipe's Wine family must be one a source provides (or "any"), so Distiller knows
-    where to get it; a pinned source must be of that family, and a pinned version listed by it.
-    The example recipes are exempt."""
+def check_recipe_sources(recipes, components: dict[str, dict], errors: list[str], stages=None) -> None:
+    """A shared recipe's or bottle stage's Wine family must be one a source provides (or "any"),
+    so Distiller knows where to get it; a pinned source must be of that family, and a pinned
+    version listed by it. The example recipes and launchers are exempt; a staged recipe's
+    Wine is its bottle stage's, checked there."""
     families = wine_families(components)
-    for (slug, _), (path, data) in recipes.items():
+    stacks = [(slug, path, data) for (slug, _), (path, data) in recipes.items() if "stack" in data]
+    stacks += [(data["launcher"]["slug"], path, data) for path, data in (stages or {}).values() if data["kind"] == "bottle"]
+    for slug, path, data in stacks:
         runner = data["stack"]["runner"]
         family = runner["family"]
         label = path.relative_to(ROOT)
@@ -442,10 +532,34 @@ def split_examples(games_info: dict[str, dict], recipes, reports, include_exampl
     return only(lambda slug: not is_example(slug)), examples
 
 
-def build_index(games_info: dict[str, dict], recipes, reports, repository: str, media: dict[str, dict] | None = None) -> tuple[dict, dict[str, dict]]:
+def stage_entry(path: Path, data: dict) -> dict:
+    """A launcher stage as index.json lists it."""
+    entry = {
+        "id": data["id"],
+        "ref": f"{data['launcher']['slug']}/{data['id']}",
+        "kind": data["kind"],
+        "launcher": data["launcher"],
+        "path": str(path.relative_to(ROOT)).replace("\\", "/"),
+    }
+    if "name" in data:
+        entry["name"] = data["name"]
+    if data["kind"] == "bottle":
+        stack, runner = data["stack"], data["stack"]["runner"]
+        entry.update({"graphics": stack["graphics"], "runner_family": runner["family"], "winetricks": config.winetricks(data)})
+        for key, value in [("runner_source", runner.get("source")), ("runner_version", runner.get("version")),
+                           ("graphics_version", stack.get("graphics_version"))]:
+            if value is not None:
+                entry[key] = value
+    return entry
+
+
+def build_index(games_info: dict[str, dict], recipes, reports, repository: str, media: dict[str, dict] | None = None,
+                stages: dict[str, tuple[Path, dict]] | None = None) -> tuple[dict, dict[str, dict]]:
     """Returns index.json and the per-game detail files. Picture paths are relative to the
-    index, where main() copies them."""
+    index, where main() copies them. Only the stages the listed recipes use are listed."""
     media = media or {}
+    stages = stages or {}
+    used_stages: dict[str, dict] = {}
     games: dict[str, dict] = {}
     details: dict[str, dict] = {}
     def order(item):
@@ -477,7 +591,12 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
         by_hardware: dict[str, list[dict]] = defaultdict(list)
         for report in recipe_reports:
             by_hardware[hardware_key(report["hardware"])].append(report)
-        stack, runner = data["stack"], data["stack"]["runner"]
+        uses = [use["uses"] for use in data.get("stages") or []]
+        bottle = stages[uses[0]][1] if uses else data
+        stack, runner = bottle["stack"], bottle["stack"]["runner"]
+        for ref in uses:
+            used_stages.setdefault(ref, stage_entry(*stages[ref]))
+            used_stages[ref].setdefault("games", set()).add(slug)
         parsed = config.parse(recipe_id, slug)
         current = revision(path)
         entry = {
@@ -488,7 +607,7 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
             "path": str(path.relative_to(ROOT)).replace("\\", "/"),
             "graphics": stack["graphics"],
             "runner_family": runner["family"],
-            "winetricks": config.winetricks(data),
+            "winetricks": config.winetricks(bottle),
             "summary": summarize(recipe_reports),
             "by_hardware": {key: summarize(items) for key, items in sorted(by_hardware.items())},
         }
@@ -500,6 +619,10 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
             entry["name"] = data["name"]
         if "forked_from" in data:
             entry["forked_from"] = data["forked_from"]
+        if uses:
+            # Older versions of Distiller read graphics and runner_family above (the bottle
+            # stage's) and ignore this; they refuse to install a schema 5 recipe.
+            entry["stages"] = data["stages"]
         screenshots = media.get(slug, {}).get("screenshots", {}).get(recipe_id)
         if screenshots:
             entry["screenshots"] = screenshots
@@ -508,6 +631,7 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
         details[slug]["recipes"].append({
             **entry,
             "recipe": data,
+            **({"stage_files": {ref: stages[ref][1] for ref in uses}} if uses else {}),
             "reports": [{**report, "hardware_key": hardware_key(report["hardware"]), "score": scoring.report_score(report),
                          "current": report.get("revision", current) == current}
                         for report in newest_first],
@@ -529,6 +653,8 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
         "repository": repository,
         "games": sorted(games.values(), key=lambda g: g["title"].lower()),
     }
+    if used_stages:
+        index["stages"] = [{**entry, "games": sorted(entry["games"])} for _, entry in sorted(used_stages.items())]
     return index, details
 
 
@@ -545,7 +671,8 @@ def main() -> int:
     games, recipes, reports = collect(errors)
     media = collect_media(games, recipes, errors)
     components = collect_components(errors)
-    check_recipe_sources(recipes, components, errors)
+    stages = collect_stages([])
+    check_recipe_sources(recipes, components, errors, stages)
     if args.check_links and not errors:
         check_links(games, errors)
     if errors:
@@ -556,12 +683,12 @@ def main() -> int:
 
     report_count = sum(len(items) for items in reports.values())
     if args.check:
-        print(f"OK: {len(games)} games, {len(recipes)} recipes, {report_count} reports and {len(components)} sources are valid.")
+        print(f"OK: {len(games)} games, {len(recipes)} recipes, {len(stages)} launcher stages, {report_count} reports and {len(components)} sources are valid.")
         return 0
 
     catalogue, examples = split_examples(games, recipes, reports, args.include_examples)
-    index, details = build_index(*catalogue, args.repository, media)
-    example_index, _ = build_index(*examples, args.repository, media)
+    index, details = build_index(*catalogue, args.repository, media, stages)
+    example_index, _ = build_index(*examples, args.repository, media, stages)
     out = Path(args.out)
     if not out.is_absolute():
         out = ROOT / out

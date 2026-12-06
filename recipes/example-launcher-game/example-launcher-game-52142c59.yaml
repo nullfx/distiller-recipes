@@ -1,0 +1,19 @@
+# EXAMPLE RECIPE: a game its launcher installs (schema 5). It has no stack, prefix or install
+# of its own: it runs in the bottle of its first stage, Example Launcher's, through the launcher
+# the game comes with (skipped here), and adds only its own launch options.
+schema: 5
+id: example-launcher-game-52142c59
+authors: [distiller-maintainers]
+game:
+  title: Example Launcher Game
+  slug: example-launcher-game
+stages:
+  - uses: example-launcher/example-launcher-bb1f37ed
+    with: { id: "123450" }
+  - uses: example-game-launcher/example-game-launcher-ff76c8a0
+    with: { skip: true }
+env:
+  MTL_HUD_ENABLED: "0"
+launch:
+  program: bin/Game.exe
+  args: ["-dx11"]

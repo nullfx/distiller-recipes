@@ -1,0 +1,27 @@
+# EXAMPLE STAGE: a launcher that installs games of its own (as Steam or Battle.net do). Every
+# game recipe that uses it shares one bottle, set up here: its Wine, graphics and Windows settings.
+schema: 1
+id: example-launcher-bb1f37ed
+kind: bottle
+name: D3DMetal
+authors: [distiller-maintainers]
+launcher:
+  title: Example Launcher
+  slug: example-launcher
+  publisher: Example Platform
+installer:
+  url: https://cdn.example.com/ExampleLauncherSetup.exe
+  updates: true
+  args: ["/S"]
+stack:
+  runner: { family: any, min_version: "11.0" }
+  graphics: d3dmetal
+prefix:
+  windows: win10
+  winetricks: [corefonts, vcrun2022]
+launch:
+  exe: 'C:\Program Files (x86)\Example Launcher\launcher.exe'
+games:
+  id: "^[0-9]+$"
+  install: ["example://install/{id}"]
+  launch: ["-launch", "{id}"]

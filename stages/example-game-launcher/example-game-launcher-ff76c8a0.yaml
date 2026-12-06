@@ -1,0 +1,12 @@
+# EXAMPLE STAGE: a launcher a game comes with (as some publishers' games do), started by the
+# game's bottle launcher. It runs in that bottle; a recipe can skip it with `with: { skip: true }`.
+schema: 1
+id: example-game-launcher-ff76c8a0
+kind: launch
+authors: [distiller-maintainers]
+launcher:
+  title: Example Game Launcher
+  slug: example-game-launcher
+  publisher: Example Studio
+program: Launcher/GameLauncher.exe
+skip_args: ["--skip-launcher"]

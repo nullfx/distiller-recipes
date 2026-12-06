@@ -1,0 +1,10 @@
+# EXAMPLE GAME. Illustrative only: a game a launcher installs (see its recipe and stages/).
+schema: 1
+slug: example-launcher-game
+title: Example Launcher Game
+publisher: Example Studio
+developer: Example Studio
+release_year: 2023
+genres: [rpg]
+description: >
+  A made-up game that its launcher installs, which shows how a recipe uses launcher stages.

@@ -15,6 +15,29 @@ Recipes with the same configuration but other settings are **variants**, numbere
 
 Every published recipe has a **revision**, the first 12 hex characters of the file's SHA-256, and reports record the revision they ran. When a recipe changes, its older reports still count, and are shown as from before the change.
 
+## Games a launcher installs: stages
+
+Some games are installed and started by a launcher: Steam, Battle.net, or a launcher that comes with the game (sometimes started by Steam in turn). Their recipes (`schema: 5`) don't set up Wine themselves. They name **stages**, outermost first, like `uses:` in GitHub Actions:
+
+```yaml
+stages:
+  - uses: steam/steam-3f9a1c07        # stages/steam/steam-3f9a1c07.yaml: the bottle
+    with: { id: "1086940" }           # the game's Steam app ID
+  - uses: larian/larian-91c0d2aa      # a launcher the game comes with
+    with: { skip: true }              # start the game without it
+launch:
+  program: bin/bg3_dx11.exe           # the game itself, in the folder the launcher installed it to
+  args: ["-dx11"]
+```
+
+- A **bottle stage** (`kind: bottle`) is one way to run a launcher: its official installer, Wine and graphics, Windows settings, and how it installs (`games.install`) and starts (`games.launch`) a game by its ID. Every game that uses it shares one bottle in Distiller, so only the stage changes anything that affects the whole bottle. A game that needs a different bottle setting uses (or adds) a different bottle stage.
+- A **launch stage** (`kind: launch`) is a launcher that runs inside that bottle: its program in the game's folder, any arguments it adds, and `skip_args` if the game can start without it.
+- A staged recipe adds only what applies to its own game: `launch.program`, launch arguments, environment, and overlays of those. It has no `stack`, `prefix` or `install`.
+
+A stage's ID is its launcher's slug and a hash of its content, without its `name`, `notes` and `authors` (`python3 scripts/configuration_id.py --stage <file>`). A changed stage is a new stage, and recipes move to it by naming it. A staged recipe's configuration is its bottle stage's Wine, graphics and winetricks, plus the stages it uses, so the same game under two Steam setups is two configurations, each with its own reports. The game's launcher ID and `skip` are settings: recipes that differ only in those are variants.
+
+Distiller submits a game and any stages it needs that aren't here yet in one pull request. The maintainer reviews every new or changed bottle stage, because many games will depend on it.
+
 ## Reporting how a game ran
 
 Use **Report How It Ran** in the Distiller app. A report has your rating (0 to 5 stars: how it was to play), whether the game crashed, your Mac, and, when you recorded the session with **Record Performance**, its measured frame rates. Signed in to GitHub, Distiller files it as an issue here with everything included; without signing in, it opens the **Report** issue form (rating, crashes and your Mac, not measured). A maintainer labels the issue and a workflow turns it into a pull request.
