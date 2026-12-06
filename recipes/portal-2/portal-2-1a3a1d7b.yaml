@@ -1,0 +1,14 @@
+# Portal 2: portal-2-1a3a1d7b. Submitted from Distiller.
+schema: 5
+id: portal-2-1a3a1d7b
+authors:
+- nullfx
+game:
+  title: Portal 2
+  slug: portal-2
+stages:
+- uses: steam/steam-786f8718
+  with:
+    id: '620'
+launch:
+  program: portal2.exe
