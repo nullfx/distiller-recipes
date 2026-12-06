@@ -1,0 +1,14 @@
+# Baldur's Gate 3: baldur-s-gate-3-89692db5. Submitted from Distiller.
+schema: 5
+id: baldur-s-gate-3-89692db5
+authors:
+- nullfx
+game:
+  title: Baldur's Gate 3
+  slug: baldur-s-gate-3
+stages:
+- uses: steam/steam-786f8718
+  with:
+    id: '1086940'
+launch:
+  program: bin/bg3.exe

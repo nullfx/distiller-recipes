@@ -1,0 +1,14 @@
+# Baldur's Gate 3. Added from Distiller.
+schema: 1
+slug: baldur-s-gate-3
+title: Baldur's Gate 3
+publisher: Larian Studios
+developer: Larian Studios
+genres:
+- rpg
+- adventure
+description: "Baldur\u2019s Gate 3 is a story-rich, party-based RPG set in the universe
+  of Dungeons & Dragons, where your choices shape a tale of fellowship and betrayal,
+  survival and sacrifice, and the lure of absolute power."
+website: https://baldursgate3.game/
+release_year: 2023
