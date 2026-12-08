@@ -28,7 +28,7 @@ SCREENSHOT = re.compile(rf"^media/[a-z0-9][a-z0-9-]{{1,63}}/{CONFIGURATION}/[1-3
 # A launcher stage (scripts/configuration_id.py, stage_id): <launcher slug>-<8 or 12 hex>.
 STAGE = re.compile(r"^stages/[a-z0-9][a-z0-9-]{1,63}/[a-z0-9][a-z0-9-]{1,63}-[0-9a-f]{8}(?:[0-9a-f]{4})?\.yaml$")
 # A source for a Wine build, graphics layer or winetricks.
-COMPONENT = re.compile(r"^components/(wine|graphics|winetricks)/[a-z0-9][a-z0-9-]{1,39}\.yaml$")
+COMPONENT = re.compile(r"^components/(wine|graphics|winetricks|wrapper|vulkan)/[a-z0-9][a-z0-9-]{1,39}\.yaml$")
 
 
 def stage_kind(path: str) -> str | None:
@@ -49,7 +49,7 @@ def problems(changes: list[tuple[str, str]], kind_of=stage_kind) -> tuple[list[s
         if not any(pattern.match(path) for pattern in (GAME, RECIPE, REPORT, STAGE, ICON, SCREENSHOT, COMPONENT)):
             errors.append(f"{path}: contributions from forks may only change games/, recipes/, stages/ and reports/ YAML files, "
                           "add a game's media/<game>/icon.png or a recipe's media/<game>/<recipe>/<1-3>.jpg screenshots, "
-                          "and add a source as components/<wine|graphics|winetricks>/<tag>.yaml.")
+                          "and add a source as components/<wine|graphics|winetricks|wrapper|vulkan>/<tag>.yaml.")
         elif COMPONENT.match(path) and kind != "A":
             errors.append(f"{path}: contributions from forks can only add sources; changing or removing one (new versions come from the Update components workflow) needs a maintainer.")
         elif COMPONENT.match(path):

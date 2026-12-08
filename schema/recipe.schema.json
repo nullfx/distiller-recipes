@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema", "id", "game"],
   "properties": {
-    "schema": { "enum": [4, 5], "description": "4: configuration IDs, target and stack.graphics_version, with everything earlier versions had (publisher signatures, downloads from a publisher's page, a sha256 and a signer together). 5: stages, for games a launcher installs; only recipes with stages use it, so versions of Distiller that read up to 4 still read every other recipe. Versions that read less refuse a recipe rather than ignore its fields." },
+    "schema": { "enum": [4, 5, 6], "description": "4: configuration IDs, target and stack.graphics_version, with everything earlier versions had (publisher signatures, downloads from a publisher's page, a sha256 and a signer together). 5: stages, for games a launcher installs; only recipes with stages use it, so versions of Distiller that read up to 4 still read every other recipe. 6: a Direct3D wrapper or Vulkan driver (stack.wrapper, stack.vulkan_driver); only recipes that use one are 6. Versions that read less refuse a recipe rather than ignore its fields." },
     "id": { "$ref": "#/$defs/configuration_id", "description": "<game slug>-<8 hex> (12 after a collision), plus -<n> for a variant: the game's slug and the hash of the configuration (scripts/configuration_id.py). Also the file name. Distiller makes it; build_index.py checks it." },
     "name": { "type": "string", "maxLength": 80, "description": "An optional short label, such as 'High settings'. Distiller also describes a configuration from its stack." },
     "forked_from": {
@@ -92,8 +92,27 @@
           "pattern": "^[0-9][0-9A-Za-z._-]{0,39}$",
           "description": "Pins an exact version of the graphics layer, as its source lists it (components/graphics/), for games that only work with it. Part of the configuration ID."
         },
-        "sync": { "$ref": "#/$defs/sync" }
-      }
+        "sync": { "$ref": "#/$defs/sync" },
+        "wrapper": {
+          "$ref": "#/$defs/component_tag",
+          "description": "Schema 6: a Direct3D wrapper (components/wrapper/<tag>.yaml), such as dgvoodoo2, that turns the game's older graphics API (DirectDraw, Direct3D 8 or 9, Glide) into what the graphics layer takes. Part of the configuration ID."
+        },
+        "wrapper_version": {
+          "type": "string",
+          "pattern": "^[0-9][0-9A-Za-z._-]{0,39}$",
+          "description": "Pins an exact version of the wrapper, as its source lists it. Part of the configuration ID."
+        },
+        "vulkan_driver": {
+          "$ref": "#/$defs/component_tag",
+          "description": "Schema 6: a Vulkan driver (components/vulkan/<tag>.yaml), such as moltenvk, used instead of the one the Wine build ships. Affects DXVK and Vulkan games. Part of the configuration ID."
+        },
+        "vulkan_driver_version": {
+          "type": "string",
+          "pattern": "^[0-9][0-9A-Za-z._-]{0,39}$",
+          "description": "Pins an exact version of the Vulkan driver, as its source lists it. Part of the configuration ID."
+        }
+      },
+      "dependentRequired": { "wrapper_version": ["wrapper"], "vulkan_driver_version": ["vulkan_driver"] }
     },
     "prefix": {
       "type": "object",
@@ -137,10 +156,15 @@
       "else": {
         "required": ["stack"],
         "properties": {
-          "schema": { "const": 4 },
+          "schema": { "enum": [4, 6] },
           "launch": { "required": ["exe"], "not": { "required": ["program"] } }
         }
       }
+    },
+    {
+      "if": { "required": ["stack"], "properties": { "stack": { "anyOf": [{ "required": ["wrapper"] }, { "required": ["vulkan_driver"] }] } } },
+      "then": { "properties": { "schema": { "const": 6 } } },
+      "else": { "properties": { "schema": { "not": { "const": 6 } } } }
     }
   ],
   "$defs": {
@@ -172,6 +196,7 @@
     },
     "graphics": { "enum": ["d3dmetal", "dxmt", "dxvk", "wined3d"] },
     "sync": { "enum": ["msync", "esync", "none"] },
+    "component_tag": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$" },
     "verb": {
       "description": "Keep in sync with RecipePolicy.winetricksVerbs in the Distiller app.",
       "enum": [

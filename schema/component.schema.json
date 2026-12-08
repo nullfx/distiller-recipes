@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/nullfx/distiller-recipes/schema/component.schema.json",
   "title": "Distiller component source",
-  "description": "Where a Wine build, graphics layer or winetricks comes from: who publishes it, how new versions are found (watch), and the versions Distiller may download, each with its address and SHA-256 (versions). One file per source: components/<kind>/<tag>.yaml. A source is a program that runs on players' Macs, so a maintainer reviews every change; new versions arrive as pull requests from the Update components workflow.",
+  "description": "Where a Wine build, graphics layer, winetricks, Direct3D wrapper or Vulkan driver comes from: who publishes it, how new versions are found (watch), and the versions Distiller may download, each with its address and SHA-256 (versions). One file per source: components/<kind>/<tag>.yaml. A source is a program that runs on players' Macs, so a maintainer reviews every change; new versions arrive as pull requests from the Update components workflow.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "tag", "kind", "name", "publisher", "homepage", "license", "watch", "provides", "versions"],
   "properties": {
     "schema": { "const": 2 },
     "tag": { "$ref": "#/$defs/tag", "description": "The source's name, such as wine-staging. Recipes may name it (stack.runner.source) to pin it." },
-    "kind": { "enum": ["wine", "graphics", "winetricks"] },
+    "kind": { "enum": ["wine", "graphics", "winetricks", "wrapper", "vulkan"], "description": "wrapper: turns older graphics APIs (DirectDraw, Direct3D 8 and 9, Glide) into Direct3D 11 or 12 for the game's graphics layer, inside the game's bottle. vulkan: a Vulkan driver (Vulkan on Metal) used instead of the one a Wine build ships." },
     "name": { "type": "string", "minLength": 1, "maxLength": 80 },
     "summary": { "type": "string", "maxLength": 300 },
     "publisher": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Who builds and publishes it." },
@@ -37,7 +37,8 @@
           "description": "Files attached to the publisher's GitHub releases (several versions may share one release).",
           "properties": {
             "repository": { "$ref": "#/$defs/repository" },
-            "asset": { "$ref": "#/$defs/pattern", "description": "Regular expression for the file's name; its first group (in parentheses) is the version." }
+            "asset": { "$ref": "#/$defs/pattern", "description": "Regular expression for the file's name; its first group (in parentheses) is the version, unless release says otherwise." },
+            "release": { "$ref": "#/$defs/pattern", "description": "Regular expression for the release's tag, for files whose name doesn't carry the version (MoltenVK-macos.tar) or carries it differently (dgVoodoo2_87_6.zip in release 2.87.6): only releases whose tag matches are used, and its first group is the version." }
           }
         },
         "github_tag": {
@@ -69,7 +70,18 @@
       "properties": {
         "family": { "$ref": "#/$defs/tag", "description": "Wine builds: the family recipes name (stack.runner.family), such as winehq, crossover or sikarugir, and what bottles made with it can move to." },
         "arch": { "enum": ["x86_64", "arm64", "universal"] },
-        "backend": { "enum": ["d3dmetal", "dxmt", "dxvk", "wined3d"], "description": "Graphics layers: what they provide." }
+        "backend": { "enum": ["d3dmetal", "dxmt", "dxvk", "wined3d"], "description": "Graphics layers: what they provide." },
+        "accepts": {
+          "type": "array",
+          "items": { "enum": ["ddraw", "d3d8", "d3d9", "glide"] },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Wrappers: the graphics APIs games use that it takes over."
+        },
+        "outputs": {
+          "enum": ["d3d11", "d3d12"],
+          "description": "Wrappers: what it draws with, which the game's graphics layer must provide (every layer provides Direct3D 11; only D3DMetal provides Direct3D 12)."
+        }
       }
     },
     "libraries_from": {
@@ -79,6 +91,61 @@
     "contains_d3dmetal": {
       "type": "boolean",
       "description": "The download includes Apple's D3DMetal. Its publisher answers for it under Apple's terms; Distiller labels it and tells players before downloading."
+    },
+    "apply": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "Wrappers and Vulkan drivers: how Distiller puts the download to use, as a fixed set of steps (data only, like a recipe), so new ones can be added without changing Distiller. Paths are inside the download. Distiller applies them before each launch of a game that uses it.",
+      "properties": {
+        "dlls": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "description": "Windows DLLs copied into the game's bottle (system32 for 64-bit, syswow64 for 32-bit) and set to native for the game's launches only.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to", "files"],
+            "properties": {
+              "from": { "$ref": "#/$defs/archive_path" },
+              "to": { "enum": ["system32", "syswow64"] },
+              "files": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,60}\\.dll$" }
+              }
+            }
+          }
+        },
+        "config": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "description": "An INI-style settings file from the download, copied into the Windows user's AppData\\Roaming with the given settings changed (section.key: value).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to"],
+            "properties": {
+              "from": { "$ref": "#/$defs/archive_path" },
+              "to": { "type": "string", "pattern": "^[A-Za-z0-9 _.-]{1,60}(/[A-Za-z0-9 _.-]{1,60}){0,3}$", "not": { "pattern": "(^|/)\\.\\.?(/|$)" }, "description": "Where in AppData\\Roaming, such as dgVoodoo/dgVoodoo.conf." },
+              "set": {
+                "type": "object",
+                "maxProperties": 30,
+                "propertyNames": { "pattern": "^[A-Za-z0-9_]{1,40}\\.[A-Za-z0-9_]{1,60}$" },
+                "additionalProperties": { "type": "string", "maxLength": 100, "pattern": "^[^\\r\\n;]*$" }
+              }
+            }
+          }
+        },
+        "icd": {
+          "$ref": "#/$defs/archive_path",
+          "description": "Vulkan drivers: the driver's manifest (JSON) in the download. Distiller points the Vulkan loader at it (VK_DRIVER_FILES) for the game's launches. Its library must run on x86_64 (Wine runs under Rosetta)."
+        }
+      }
     },
     "versions": {
       "type": "array",
@@ -124,12 +191,47 @@
     {
       "if": { "not": { "properties": { "kind": { "const": "wine" } } } },
       "then": { "properties": { "recommended": false } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "wrapper" } } },
+      "then": {
+        "required": ["apply"],
+        "properties": {
+          "provides": { "required": ["accepts", "outputs"], "not": { "anyOf": [{ "required": ["family"] }, { "required": ["backend"] }] } },
+          "apply": { "required": ["dlls"], "not": { "required": ["icd"] } },
+          "libraries_from": false
+        }
+      },
+      "else": { "properties": { "provides": { "not": { "anyOf": [{ "required": ["accepts"] }, { "required": ["outputs"] }] } } } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "vulkan" } } },
+      "then": {
+        "required": ["apply"],
+        "properties": {
+          "provides": { "not": { "anyOf": [{ "required": ["family"] }, { "required": ["backend"] }] } },
+          "apply": { "required": ["icd"], "not": { "anyOf": [{ "required": ["dlls"] }, { "required": ["config"] }] } },
+          "libraries_from": false
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "enum": ["wine", "graphics", "winetricks"] } } },
+      "then": { "properties": { "apply": false } }
     }
   ],
   "$defs": {
     "tag": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$" },
     "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
     "pattern": { "type": "string", "minLength": 3, "maxLength": 200 },
-    "version": { "type": "string", "pattern": "^[0-9][0-9A-Za-z._-]{0,39}$" }
+    "version": { "type": "string", "pattern": "^[0-9][0-9A-Za-z._-]{0,39}$" },
+    "archive_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9 _.+-]+(/[A-Za-z0-9 _.+-]+)*$",
+      "not": { "pattern": "(^|/)\\.\\.?(/|$)" },
+      "description": "A path inside the download, with / between names; no leading /, no '.' or '..'."
+    }
   }
 }
