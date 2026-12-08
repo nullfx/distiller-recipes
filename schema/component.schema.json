@@ -38,7 +38,7 @@
           "properties": {
             "repository": { "$ref": "#/$defs/repository" },
             "asset": { "$ref": "#/$defs/pattern", "description": "Regular expression for the file's name; its first group (in parentheses) is the version, unless release says otherwise." },
-            "release": { "$ref": "#/$defs/pattern", "description": "Regular expression for the release's tag, for files whose name doesn't carry the version (MoltenVK-macos.tar) or carries it differently (dgVoodoo2_87_6.zip in release 2.87.6): only releases whose tag matches are used, and its first group is the version." }
+            "release": { "$ref": "#/$defs/pattern", "description": "Regular expression for the release's tag, for files whose name doesn't carry the version (MoltenVK-macos.tar) or carries it differently (tool_2_1.zip in release 2.1.0): only releases whose tag matches are used, and its first group is the version." }
           }
         },
         "github_tag": {
@@ -131,7 +131,7 @@
             "required": ["from", "to"],
             "properties": {
               "from": { "$ref": "#/$defs/archive_path" },
-              "to": { "type": "string", "pattern": "^[A-Za-z0-9 _.-]{1,60}(/[A-Za-z0-9 _.-]{1,60}){0,3}$", "not": { "pattern": "(^|/)\\.\\.?(/|$)" }, "description": "Where in AppData\\Roaming, such as dgVoodoo/dgVoodoo.conf." },
+              "to": { "type": "string", "pattern": "^[A-Za-z0-9 _.-]{1,60}(/[A-Za-z0-9 _.-]{1,60}){0,3}$", "not": { "pattern": "(^|/)\\.\\.?(/|$)" }, "description": "Where in AppData\\Roaming, such as Wrapper/wrapper.conf." },
               "set": {
                 "type": "object",
                 "maxProperties": 30,

@@ -241,7 +241,7 @@ class SourceTests(unittest.TestCase):
     def test_repository_sources_are_valid(self):
         components, errors = self.collect()
         self.assertEqual(errors, [])
-        self.assertEqual(sorted(components), ["crossover-sikarugir", "dgvoodoo2", "dxmt", "dxvk-macos", "moltenvk", "sikarugir",
+        self.assertEqual(sorted(components), ["crossover-sikarugir", "dxmt", "dxvk-macos", "moltenvk", "sikarugir",
                                               "wine-devel", "wine-stable", "wine-staging", "winetricks"])
         self.assertEqual(build_index.wine_families(components), {"winehq", "crossover", "sikarugir"})
         for family, source in {"winehq": "wine-staging", "crossover": "crossover-sikarugir", "sikarugir": "sikarugir"}.items():
@@ -260,7 +260,8 @@ class SourceTests(unittest.TestCase):
         index = build_index.components_index(components, "https://github.com/nullfx/distiller-recipes")
         self.assertEqual(index["schema"], 2)
         kinds = [c["kind"] for c in index["components"]]
-        self.assertEqual(sorted(set(kinds), key=kinds.index), ["wine", "graphics", "winetricks", "wrapper", "vulkan"])
+        order = sorted(set(kinds), key=kinds.index)
+        self.assertEqual(order, [kind for kind in components_rules.KINDS if kind in order], "Wine, graphics, winetricks, wrappers, Vulkan drivers")
 
     def test_rejects_broken_sources(self):
         url = "https://github.com/someone/engines/releases/download/v1.0/MyWine{}.tar.xz"
@@ -351,6 +352,7 @@ class SourceTests(unittest.TestCase):
                 self.assertTrue(errors, name)
 
     def test_a_recipes_wrapper_and_vulkan_driver_must_fit(self):
+        self.write("components/wrapper/my-wrapper.yaml", self.WRAPPER)
         components, _ = self.collect()
 
         def check(graphics="dxmt", **stack) -> list[str]:
@@ -361,17 +363,17 @@ class SourceTests(unittest.TestCase):
             return errors
 
         for graphics in ("wined3d", "dxvk", "dxmt", "d3dmetal"):
-            self.assertEqual(check(graphics, wrapper="dgvoodoo2"), [], f"{graphics} provides Direct3D 11")
-        self.assertEqual(check(wrapper="dgvoodoo2", wrapper_version="2.87.6", vulkan_driver="moltenvk", vulkan_driver_version="1.4.2"), [])
+            self.assertEqual(check(graphics, wrapper="my-wrapper"), [], f"{graphics} provides Direct3D 11")
+        self.assertEqual(check(wrapper="my-wrapper", wrapper_version="1.0", vulkan_driver="moltenvk", vulkan_driver_version="1.4.2"), [])
         self.assertTrue(check(wrapper="moltenvk"), "a Vulkan driver isn't a wrapper")
-        self.assertTrue(check(vulkan_driver="dgvoodoo2"))
+        self.assertTrue(check(vulkan_driver="my-wrapper"))
         self.assertTrue(check(wrapper="nothing"))
-        self.assertTrue(check(wrapper="dgvoodoo2", wrapper_version="0.1"), "a version nobody lists")
+        self.assertTrue(check(wrapper="my-wrapper", wrapper_version="0.1"), "a version nobody lists")
         twelve = copy.deepcopy(components)
-        twelve["dgvoodoo2"]["provides"]["outputs"] = "d3d12"
+        twelve["my-wrapper"]["provides"]["outputs"] = "d3d12"
         errors: list[str] = []
         recipe = copy.deepcopy(BASE)
-        recipe["stack"].update({"runner": {"family": "crossover"}, "graphics": "dxmt", "wrapper": "dgvoodoo2"})
+        recipe["stack"].update({"runner": {"family": "crossover"}, "graphics": "dxmt", "wrapper": "my-wrapper"})
         build_index.check_recipe_sources({("my-game", "x"): (ROOT / "recipes/my-game/x.yaml", recipe)}, twelve, errors)
         self.assertIn("doesn't provide", errors[0], "only D3DMetal provides Direct3D 12")
 
