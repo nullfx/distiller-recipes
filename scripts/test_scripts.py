@@ -44,6 +44,17 @@ class RecipeSchemaTests(unittest.TestCase):
     def test_sample_is_valid(self):
         self.assertEqual(recipe_errors(BASE), [])
 
+    def test_schema_6_is_for_a_wrapper_or_vulkan_driver(self):
+        def stack(**extra):
+            return lambda d: d["stack"].update(extra)
+        six = lambda change: with_change(lambda d: (change(d), d.update({"schema": 6})))
+        self.assertEqual(recipe_errors(six(stack(wrapper="dgvoodoo2", wrapper_version="2.87.6"))), [])
+        self.assertEqual(recipe_errors(six(stack(vulkan_driver="moltenvk"))), [])
+        self.assertTrue(recipe_errors(with_change(stack(wrapper="dgvoodoo2"))), "a wrapper needs schema 6")
+        self.assertTrue(recipe_errors(six(lambda d: None)), "schema 6 is only for recipes that use one")
+        self.assertTrue(recipe_errors(six(stack(wrapper_version="2.87.6"))), "a version needs its wrapper")
+        self.assertTrue(recipe_errors(six(stack(wrapper="../dgvoodoo2"))))
+
     def test_rejects_host_code_injection_through_env(self):
         for key in ["DYLD_INSERT_LIBRARIES", "PATH", "WINEDLLPATH", "WINEPREFIX", "WINELOADER", "WINEDLLOVERRIDES"]:
             with self.subTest(key=key):
@@ -230,8 +241,8 @@ class SourceTests(unittest.TestCase):
     def test_repository_sources_are_valid(self):
         components, errors = self.collect()
         self.assertEqual(errors, [])
-        self.assertEqual(sorted(components), ["crossover-sikarugir", "dxmt", "dxvk-macos", "sikarugir", "wine-devel",
-                                              "wine-stable", "wine-staging", "winetricks"])
+        self.assertEqual(sorted(components), ["crossover-sikarugir", "dxmt", "dxvk-macos", "moltenvk", "sikarugir",
+                                              "wine-devel", "wine-stable", "wine-staging", "winetricks"])
         self.assertEqual(build_index.wine_families(components), {"winehq", "crossover", "sikarugir"})
         for family, source in {"winehq": "wine-staging", "crossover": "crossover-sikarugir", "sikarugir": "sikarugir"}.items():
             self.assertEqual(build_index.family_source(components, family), source)
@@ -248,7 +259,9 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(build_index.family_source(components, "mywine"), "my-wine", "a family's only source is its source")
         index = build_index.components_index(components, "https://github.com/nullfx/distiller-recipes")
         self.assertEqual(index["schema"], 2)
-        self.assertEqual([c["kind"] for c in index["components"]][-1], "winetricks", "Wine, then graphics, then winetricks")
+        kinds = [c["kind"] for c in index["components"]]
+        order = sorted(set(kinds), key=kinds.index)
+        self.assertEqual(order, [kind for kind in components_rules.KINDS if kind in order], "Wine, graphics, winetricks, wrappers, Vulkan drivers")
 
     def test_rejects_broken_sources(self):
         url = "https://github.com/someone/engines/releases/download/v1.0/MyWine{}.tar.xz"
@@ -287,6 +300,83 @@ class SourceTests(unittest.TestCase):
                 _, errors = self.collect()
                 self.assertTrue(errors, name)
 
+    WRAPPER = {
+        "schema": 2, "tag": "my-wrapper", "kind": "wrapper", "name": "My Wrapper", "publisher": "Someone",
+        "homepage": "https://github.com/someone/wrapper", "license": "MIT",
+        "watch": {"github_release": {"repository": "someone/wrapper", "asset": r"^wrapper\.zip$", "release": r"^v([0-9.]+)$"}},
+        "provides": {"accepts": ["d3d9"], "outputs": "d3d11"},
+        "apply": {"dlls": [{"from": "x86", "to": "syswow64", "files": ["d3d9.dll"]}],
+                  "config": [{"from": "wrapper.ini", "to": "Wrapper/wrapper.ini", "set": {"General.Output": "d3d11"}}]},
+        "versions": [{"version": "1.0", "url": "https://github.com/someone/wrapper/releases/download/v1.0/wrapper.zip", "sha256": "a" * 64}],
+    }
+    VULKAN = {
+        "schema": 2, "tag": "my-vulkan", "kind": "vulkan", "name": "My Vulkan", "publisher": "Someone",
+        "homepage": "https://github.com/someone/vulkan", "license": "Apache-2.0",
+        "watch": {"github_release": {"repository": "someone/vulkan", "asset": r"^vk-([0-9.]+)\.tar$"}},
+        "provides": {"arch": "universal"},
+        "apply": {"icd": "lib/vk_icd.json"},
+        "versions": [{"version": "1.0", "url": "https://github.com/someone/vulkan/releases/download/v1.0/vk-1.0.tar", "sha256": "a" * 64}],
+    }
+
+    def test_wrappers_and_vulkan_drivers_say_how_theyre_applied(self):
+        self.write("components/wrapper/my-wrapper.yaml", self.WRAPPER)
+        self.write("components/vulkan/my-vulkan.yaml", self.VULKAN)
+        components, errors = self.collect()
+        self.assertEqual(errors, [])
+        self.assertEqual(components["my-wrapper"]["provides"]["outputs"], "d3d11")
+
+        wrapper, vulkan = "components/wrapper/my-wrapper.yaml", "components/vulkan/my-vulkan.yaml"
+        dlls = self.WRAPPER["apply"]["dlls"][0]
+        cases = {
+            "a wrapper without apply": (wrapper, self.WRAPPER, {"apply": None}),
+            "a wrapper without outputs": (wrapper, self.WRAPPER, {"provides": {"accepts": ["d3d9"]}}),
+            "a wrapper with a Vulkan driver file": (wrapper, self.WRAPPER, {"apply": {**self.WRAPPER["apply"], "icd": "x.json"}}),
+            "out of the download": (wrapper, self.WRAPPER, {"apply": {"dlls": [{**dlls, "from": "../x86"}]}}),
+            "an absolute path": (wrapper, self.WRAPPER, {"apply": {"dlls": [{**dlls, "from": "/usr/lib"}]}}),
+            "not a DLL": (wrapper, self.WRAPPER, {"apply": {"dlls": [{**dlls, "files": ["run.exe"]}]}}),
+            "into the Windows folder": (wrapper, self.WRAPPER, {"apply": {"dlls": [{**dlls, "to": "windows"}]}}),
+            "config out of AppData": (wrapper, self.WRAPPER, {"apply": {"dlls": [dlls], "config": [{"from": "w.ini", "to": "../w.ini"}]}}),
+            "a setting over two lines": (wrapper, self.WRAPPER, {"apply": {"dlls": [dlls], "config": [{"from": "w.ini", "to": "w.ini", "set": {"A.b": "1\n[X]"}}]}}),
+            "no version group in the tag pattern": (wrapper, self.WRAPPER, {"watch": {"github_release": {"repository": "someone/wrapper", "asset": "^w\\.zip$", "release": "^v.+$"}}}),
+            "a Vulkan driver without its file": (vulkan, self.VULKAN, {"apply": None}),
+            "a Vulkan driver with DLLs": (vulkan, self.VULKAN, {"apply": {"icd": "x.json", "dlls": [dlls]}}),
+            "a Vulkan driver with a backend": (vulkan, self.VULKAN, {"provides": {"backend": "dxvk"}}),
+            "a Wine build with apply": ("components/wine/my-wine.yaml", self.NEW, {"apply": {"icd": "x.json"}}),
+        }
+        for name, (path, base, change) in cases.items():
+            with self.subTest(name):
+                for old in (wrapper, vulkan, "components/wine/my-wine.yaml"):
+                    (self.root / old).unlink(missing_ok=True)
+                self.write(path, {key: value for key, value in {**base, **change}.items() if value is not None})
+                _, errors = self.collect()
+                self.assertTrue(errors, name)
+
+    def test_a_recipes_wrapper_and_vulkan_driver_must_fit(self):
+        self.write("components/wrapper/my-wrapper.yaml", self.WRAPPER)
+        components, _ = self.collect()
+
+        def check(graphics="dxmt", **stack) -> list[str]:
+            recipe = copy.deepcopy(BASE)
+            recipe["stack"].update({"runner": {"family": "crossover"}, "graphics": graphics, **stack})
+            errors: list[str] = []
+            build_index.check_recipe_sources({("my-game", "x"): (ROOT / "recipes/my-game/x.yaml", recipe)}, components, errors)
+            return errors
+
+        for graphics in ("wined3d", "dxvk", "dxmt", "d3dmetal"):
+            self.assertEqual(check(graphics, wrapper="my-wrapper"), [], f"{graphics} provides Direct3D 11")
+        self.assertEqual(check(wrapper="my-wrapper", wrapper_version="1.0", vulkan_driver="moltenvk", vulkan_driver_version="1.4.2"), [])
+        self.assertTrue(check(wrapper="moltenvk"), "a Vulkan driver isn't a wrapper")
+        self.assertTrue(check(vulkan_driver="my-wrapper"))
+        self.assertTrue(check(wrapper="nothing"))
+        self.assertTrue(check(wrapper="my-wrapper", wrapper_version="0.1"), "a version nobody lists")
+        twelve = copy.deepcopy(components)
+        twelve["my-wrapper"]["provides"]["outputs"] = "d3d12"
+        errors: list[str] = []
+        recipe = copy.deepcopy(BASE)
+        recipe["stack"].update({"runner": {"family": "crossover"}, "graphics": "dxmt", "wrapper": "my-wrapper"})
+        build_index.check_recipe_sources({("my-game", "x"): (ROOT / "recipes/my-game/x.yaml", recipe)}, twelve, errors)
+        self.assertIn("doesn't provide", errors[0], "only D3DMetal provides Direct3D 12")
+
     def test_real_recipes_need_a_source_for_their_family(self):
         components, _ = self.collect()
         recipe = copy.deepcopy(BASE)
@@ -316,7 +406,8 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(check(source="wine-staging"), "any can't pin")
 
     def test_forks_may_add_sources_but_not_change_them(self):
-        for path in ("components/wine/my-wine.yaml", "components/winetricks/winetricks.yaml"):
+        for path in ("components/wine/my-wine.yaml", "components/winetricks/winetricks.yaml",
+                     "components/wrapper/my-wrapper.yaml", "components/vulkan/my-vulkan.yaml"):
             errors, notices = check_pr.problems([("A", path)])
             self.assertEqual(errors, [])
             self.assertEqual(len(notices), 1)
@@ -366,6 +457,22 @@ class UpdateComponentsTests(unittest.TestCase):
         added, problems = update_components.new_versions(source, offered)
         self.assertEqual(added, [])
         self.assertIn("isn't under https://github.com/G/b/releases/download/", problems[0])
+
+    def test_versions_from_release_tags(self):
+        releases = [
+            {"tag_name": "v1.4.2", "published_at": "2026-07-24T00:00:00Z", "assets": [
+                {"name": "MoltenVK-macos.tar", "browser_download_url": "https://github.com/K/M/releases/download/v1.4.2/MoltenVK-macos.tar", "digest": "sha256:" + "d" * 64},
+                {"name": "MoltenVK-ios.tar", "browser_download_url": "https://github.com/K/M/releases/download/v1.4.2/MoltenVK-ios.tar"}]},
+            {"tag_name": "v1.4.2-rc1", "assets": [
+                {"name": "MoltenVK-macos.tar", "browser_download_url": "https://github.com/K/M/releases/download/v1.4.2-rc1/MoltenVK-macos.tar"}]},
+            {"tag_name": "2.87.6", "assets": [
+                {"name": "MoltenVK-macos.tar", "browser_download_url": "https://github.com/K/M/releases/download/2.87.6/MoltenVK-macos.tar"}]},
+        ]
+        source = self.source({"github_release": {"repository": "K/M", "asset": r"^MoltenVK-macos\.tar$", "release": r"^v([0-9]+\.[0-9]+\.[0-9]+)$"}})
+        offered = update_components.discover(source, fetch=lambda url: releases)
+        self.assertEqual([(e["version"], e["sha256"]) for e in offered], [("1.4.2", "d" * 64)],
+                         "only release tags the pattern matches: no release candidates")
+        self.assertEqual(components_rules.version_pattern(source), r"^v([0-9]+\.[0-9]+\.[0-9]+)$")
 
     def test_tags_and_homebrew(self):
         tags = [{"name": "20260125"}, {"name": "20250102"}, {"name": "latest"}]

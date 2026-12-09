@@ -1,0 +1,22 @@
+schema: 2
+tag: moltenvk
+kind: vulkan
+name: MoltenVK
+summary: Vulkan on Metal, from the Khronos Group. DXVK and Vulkan games use it; choosing a version replaces the one the Wine build ships, for that game.
+publisher: Khronos Group
+homepage: https://github.com/KhronosGroup/MoltenVK
+license: Apache-2.0
+watch:
+  github_release:
+    repository: KhronosGroup/MoltenVK
+    asset: '^MoltenVK-macos\.tar$'
+    release: '^v([0-9]+\.[0-9]+\.[0-9]+)$'
+provides:
+  arch: universal
+apply:
+  icd: MoltenVK/MoltenVK/dynamic/dylib/macOS/MoltenVK_icd.json
+versions:
+  - version: '1.4.2'
+    url: https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar
+    sha256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
+    published: '2026-07-24'

@@ -459,6 +459,7 @@ def check_recipe_sources(recipes, components: dict[str, dict], errors: list[str]
         label = path.relative_to(ROOT)
         if is_example(slug):
             continue
+        check_stack_extras(data, components, label, errors)
         if family == "any":
             if "source" in runner or "version" in runner:
                 errors.append(f"{label}: a recipe for any Wine can't pin a source or version; name the family")
@@ -478,6 +479,32 @@ def check_recipe_sources(recipes, components: dict[str, dict], errors: list[str]
                 errors.append(f"{label}: pinning version {version} needs a source too, since {family} has no recommended source")
             elif version not in {entry["version"] for entry in components[source]["versions"]}:
                 errors.append(f"{label}: {source} doesn't list version {version}")
+
+
+# What each graphics layer provides to a wrapper above it: every layer Direct3D 11, and only
+# D3DMetal Direct3D 12.
+LAYER_OUTPUTS = {"wined3d": {"d3d11"}, "dxvk": {"d3d11"}, "dxmt": {"d3d11"}, "d3dmetal": {"d3d11", "d3d12"}}
+
+
+def check_stack_extras(data: dict, components: dict[str, dict], label, errors: list[str]) -> None:
+    """A recipe's wrapper and Vulkan driver (schema 6) must be sources of that kind, a pinned
+    version one they list, and a wrapper's output something the recipe's graphics layer provides."""
+    stack = data.get("stack") or {}
+    for key, kind in (("wrapper", "wrapper"), ("vulkan_driver", "vulkan")):
+        tag = stack.get(key)
+        if tag is None:
+            continue
+        source = components.get(tag)
+        if source is None or source["kind"] != kind:
+            errors.append(f"{label}: {key} {tag!r} isn't a {kind} source (components/{kind}/<tag>.yaml)")
+            continue
+        version = stack.get(f"{key}_version")
+        if version is not None and version not in {entry["version"] for entry in source["versions"]}:
+            errors.append(f"{label}: {tag} doesn't list version {version}")
+        if kind == "wrapper":
+            outputs = source["provides"]["outputs"]
+            if outputs not in LAYER_OUTPUTS.get(stack["graphics"], set()):
+                errors.append(f"{label}: {tag} draws with {outputs}, which {stack['graphics']} doesn't provide")
 
 
 def components_index(components: dict[str, dict], repository: str) -> dict:
@@ -611,8 +638,11 @@ def build_index(games_info: dict[str, dict], recipes, reports, repository: str, 
             "summary": summarize(recipe_reports),
             "by_hardware": {key: summarize(items) for key, items in sorted(by_hardware.items())},
         }
+        own = data.get("stack") or {}
         for key, value in [("runner_source", runner.get("source")), ("runner_version", runner.get("version")),
-                           ("graphics_version", stack.get("graphics_version")), ("target", data.get("target"))]:
+                           ("graphics_version", stack.get("graphics_version")), ("target", data.get("target")),
+                           ("wrapper", own.get("wrapper")), ("wrapper_version", own.get("wrapper_version")),
+                           ("vulkan_driver", own.get("vulkan_driver")), ("vulkan_driver_version", own.get("vulkan_driver_version"))]:
             if value is not None:
                 entry[key] = value
         if "name" in data:

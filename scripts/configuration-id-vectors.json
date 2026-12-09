@@ -126,6 +126,41 @@
     {
       "recipe": {
         "game": {
+          "slug": "guild-wars"
+        },
+        "stack": {
+          "runner": {
+            "family": "crossover"
+          },
+          "graphics": "dxmt",
+          "wrapper": "dgvoodoo2",
+          "wrapper_version": "2.87.6"
+        }
+      },
+      "seed": "distiller-configuration 1\ngame=guild-wars\nwine=crossover\nwine_version=\ngraphics=dxmt\ngraphics_version=\nwinetricks=\ntarget=\nwrapper=dgvoodoo2@2.87.6\n",
+      "id": "guild-wars-de854400",
+      "long_id": "guild-wars-de854400f2a9"
+    },
+    {
+      "recipe": {
+        "game": {
+          "slug": "guild-wars-2"
+        },
+        "stack": {
+          "runner": {
+            "family": "winehq"
+          },
+          "graphics": "dxvk",
+          "vulkan_driver": "moltenvk"
+        }
+      },
+      "seed": "distiller-configuration 1\ngame=guild-wars-2\nwine=winehq\nwine_version=\ngraphics=dxvk\ngraphics_version=\nwinetricks=\ntarget=\nvulkan_driver=moltenvk\n",
+      "id": "guild-wars-2-0b94b095",
+      "long_id": "guild-wars-2-0b94b0958b46"
+    },
+    {
+      "recipe": {
+        "game": {
           "slug": "baldurs-gate-3"
         },
         "target": {

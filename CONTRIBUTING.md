@@ -6,6 +6,7 @@ A game (`games/<game-slug>.yaml`) has **configurations**: ways to run it. A conf
 
 - the Wine distribution (`stack.runner.source`, else `stack.runner.family`) and its version, when the recipe pins one (`stack.runner.version`);
 - the graphics layer (`stack.graphics`) and its version, when pinned (`stack.graphics_version`);
+- a Direct3D wrapper and a Vulkan driver, when the recipe uses them (`stack.wrapper`, `stack.vulkan_driver`, and their versions when pinned);
 - the winetricks components it installs (`prefix.winetricks` and `winetricks` steps);
 - the Macs it's built for, when it says (`target`: `min_memory_gb`, `max_memory_gb`, `chip_tier`, `min_gpu_cores`).
 
@@ -67,7 +68,7 @@ The easiest way: in Distiller choose **Create Recipe…**, test the game, then *
 4. Run `python3 scripts/build_index.py --check`.
 5. Open a pull request.
 
-## Sources (Wine builds, graphics layers and winetricks)
+## Sources (Wine builds, graphics layers, winetricks, wrappers and Vulkan drivers)
 
 Recipes name the Wine build they were checked with by its family (`stack.runner.family`). The standard families are `winehq` (WineHQ's releases, built for macOS by Gcenx), `crossover` (CodeWeavers' published CrossOver sources) and `sikarugir` (Sikarugir's Wine), plus `any`. Each family has one or more sources, one file each in `components/wine/<tag>.yaml` (graphics layers in `components/graphics/`, winetricks in `components/winetricks/`; `schema/component.schema.json` describes the format), and one source per family is `recommended`: the one Distiller uses unless a recipe names another. A recipe may pin a source (`stack.runner.source`, such as `wine-staging`) and an exact version (`stack.runner.version`) when a game only works with it.
 
@@ -84,6 +85,23 @@ A source is a program that runs on players' Macs, so the rules are stricter than
 - **Licence declared**: Wine and builds of it are LGPL-2.1-or-later.
 - **D3DMetal**: Distiller and this repository never include Apple's software. If a build includes D3DMetal, its publisher answers for that under Apple's terms, and the source must say so (`contains_d3dmetal: true`) so players are told before downloading it.
 - From forks, sources can only be added; changing or removing a published source needs a maintainer.
+
+### Direct3D wrappers and Vulkan drivers
+
+Two more kinds of source sit around the graphics layer, and anyone can add one with a pull request, without changes to Distiller:
+
+- A **wrapper** (`components/wrapper/<tag>.yaml`) takes over older graphics APIs a game uses (`provides.accepts`: `ddraw`, `d3d8`, `d3d9`, `glide`) and draws with Direct3D 11 or 12 (`provides.outputs`), which the game's graphics layer then takes to Metal. Every layer provides Direct3D 11; only D3DMetal provides Direct3D 12. For example, a Direct3D 9 game → a wrapper → DXMT → Metal. None is listed yet: add one once you've seen it run a game on a Mac.
+- A **Vulkan driver** (`components/vulkan/<tag>.yaml`) replaces the one a Wine build ships, for DXVK and Vulkan games. MoltenVK is one.
+
+Each says how Distiller puts its download to use in `apply`, a fixed set of steps that are data only, like a recipe:
+
+- `dlls`: Windows DLLs from the download copied into the game's bottle (`system32` for 64-bit, `syswow64` for 32-bit) and set to native for that game's launches only;
+- `config`: an INI-style settings file from the download copied into the Windows user's `AppData\Roaming`, with `set` changing `section.key` values (such as a wrapper's output API);
+- `icd`: a Vulkan driver's manifest in the download, which Distiller points the Vulkan loader at for the game's launches.
+
+Paths stay inside the download and the bottle. When a file's name doesn't carry its version (`MoltenVK-macos.tar`) or carries it differently from the release (`tool_2_1.zip` in release `2.1.0`), `watch.github_release.release` is a pattern for the release's tag, whose first group is the version.
+
+Only list a wrapper or driver you've seen work: describe the game, the Mac and the setup in the pull request. (dgVoodoo2 was tried on Guild Wars Reforged with DXMT, and the game refused its Direct3D 9, so it isn't listed.) A recipe that uses one names it in `stack.wrapper` or `stack.vulkan_driver` (optionally pinning `…_version`) and is `schema: 6`, so versions of Distiller that can't apply it refuse the recipe rather than run without it. A wrapper's output must be something the recipe's graphics layer provides (Validate checks this). Like any source, a wrapper or driver comes from its publisher's own releases, unmodified; Distiller downloads it when a game needs it and never ships it. Its licence is the publisher's: an SPDX identifier, or `LicenseRef-<name>` for terms of the publisher's own.
 
 ## Pictures
 

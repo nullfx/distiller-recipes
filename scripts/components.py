@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-KINDS = ("wine", "graphics", "winetricks")
+KINDS = ("wine", "graphics", "winetricks", "wrapper", "vulkan")
 VERSION = re.compile(r"^[0-9][0-9A-Za-z._-]{0,39}$")
 
 
@@ -38,9 +38,11 @@ def allowed_url_prefix(source: dict) -> str | None:
 
 
 def version_pattern(source: dict) -> str | None:
+    """The pattern whose first group is the version: a release tag pattern when the source has
+    one (its files' names don't carry the version), else the file or tag pattern."""
     watch = source["watch"]
     if "github_release" in watch:
-        return watch["github_release"]["asset"]
+        return watch["github_release"].get("release") or watch["github_release"]["asset"]
     if "github_tag" in watch:
         return watch["github_tag"]["tag"]
     return None

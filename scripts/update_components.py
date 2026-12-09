@@ -61,8 +61,13 @@ def discover(source: dict, fetch=get_json) -> list[dict]:
     found: list[dict] = []
     if "github_release" in watch:
         repository, pattern = watch["github_release"]["repository"], re.compile(watch["github_release"]["asset"])
+        # A release pattern: the version is in the release's tag, not the file's name.
+        tag_pattern = re.compile(watch["github_release"]["release"]) if "release" in watch["github_release"] else None
         for release in fetch(f"https://api.github.com/repos/{repository}/releases?per_page=100"):
             if release.get("draft") or release.get("prerelease"):
+                continue
+            tag_match = tag_pattern.search(release.get("tag_name", "")) if tag_pattern else None
+            if tag_pattern and not tag_match:
                 continue
             for asset in release.get("assets", []):
                 match = pattern.search(asset["name"])
@@ -70,7 +75,7 @@ def discover(source: dict, fetch=get_json) -> list[dict]:
                     continue
                 digest = asset.get("digest") or ""
                 found.append({
-                    "version": match.group(1),
+                    "version": (tag_match or match).group(1),
                     "url": asset["browser_download_url"],
                     "sha256": digest.removeprefix("sha256:") if digest.startswith("sha256:") else None,
                     "published": (asset.get("created_at") or release.get("published_at") or "")[:10] or None,

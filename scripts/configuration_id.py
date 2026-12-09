@@ -95,6 +95,12 @@ def seed(recipe: dict, stages: dict[str, dict] | None = None) -> str:
         f"winetricks={','.join(winetricks(source))}",
         f"target={target_text(recipe.get('target'))}",
     ]
+    # A Direct3D wrapper and a Vulkan driver (schema 6) change the configuration; recipes
+    # without them keep their IDs.
+    for key in ("wrapper", "vulkan_driver"):
+        if stack.get(key):
+            version = stack.get(f"{key}_version")
+            lines.append(f"{key}={stack[key]}" + (f"@{version}" if version else ""))
     if uses:
         lines.append(f"stages={','.join(uses)}")
     return "\n".join(lines) + "\n"
@@ -195,6 +201,9 @@ def vector_cases() -> list[dict]:
         recipe("example-dx11-game", {"family": "any"}, "dxmt",
                target={"max_memory_gb": 8, "chip_tier": ["Pro", "Base"], "min_gpu_cores": 8}),
         recipe("portal-2", {"family": "crossover"}, "wined3d", target={"min_memory_gb": 32, "chip_tier": "Max"}),
+        # Schema 6: a wrapper and a Vulkan driver, pinned and not.
+        {"game": {"slug": "guild-wars"}, "stack": {"runner": {"family": "crossover"}, "graphics": "dxmt", "wrapper": "dgvoodoo2", "wrapper_version": "2.87.6"}},
+        {"game": {"slug": "guild-wars-2"}, "stack": {"runner": {"family": "winehq"}, "graphics": "dxvk", "vulkan_driver": "moltenvk"}},
     ]
 
 
